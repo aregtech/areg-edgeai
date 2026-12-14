@@ -1,78 +1,68 @@
-cmake_minimum_required(VERSION 3.20)
+# ##################################################################
+# Areg Edge AI: Edge AI agent applications built on Areg SDK.
+#
+# Areg SDK is taken from the first that applies:
+#   1. a local source tree:  -DFETCHCONTENT_SOURCE_DIR_AREG=<path to areg-sdk>
+#   2. an installed package: find_package(areg CONFIG), for example from vcpkg
+#      or 'cmake --install', with -DCMAKE_PREFIX_PATH=<prefix> if needed;
+#   3. the Git repository:   AREG_SDK_GIT_REPO at AREG_SDK_GIT_TAG.
+# llama.cpp is fetched the same way, LLAMA_GIT_REPO at LLAMA_GIT_TAG, or
+# taken from -DFETCHCONTENT_SOURCE_DIR_LLAMA=<path to llama.cpp>.
+# ##################################################################
 
-set(PROJECT_NAME    areg-edgeai)
-set(PROJECT_VERSION_MAJOR 1)
-set(PROJECT_VERSION_MINOR 0)
-set(PROJECT_VERSION_PATCH 0)
-set(PROJECT_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}")
+cmake_minimum_required(VERSION 3.25)
 
-project("${PROJECT_NAME}" 
-        VERSION "${PROJECT_VERSION}" 
-        DESCRIPTION "Edge AI agent service provider and consumer powered by Areg SDK" 
-        HOMEPAGE_URL "https://areg.tech" 
+project(areg-edgeai
+        VERSION 1.0.0
+        DESCRIPTION "Edge AI agent service provider and consumer powered by Areg SDK"
+        HOMEPAGE_URL "https://areg.tech"
         LANGUAGES CXX C
 )
-
-set(CMAKE_AUTOUIC ON)
-set(CMAKE_AUTOMOC ON)
-set(CMAKE_AUTORCC ON)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(EDGEAI_ROOT         "${CMAKE_CURRENT_LIST_DIR}")
-set(EDGEAI_CMAKE_CONFIG	"${EDGEAI_ROOT}/conf")
+set(EDGEAI_CMAKE_CONFIG "${EDGEAI_ROOT}/conf")
 set(EDGEAI_BASE         "${EDGEAI_ROOT}/apps")
-set(EDGEAI_THIRDPARTY   "${EDGEAI_ROOT}/thirdparty")
 set(EDGEAI_MODELS       "${EDGEAI_ROOT}/models")
-set(PROJECT_SOURCE_DIR  "${EDGEAI_BASE}")
 
-set(EDGEAI_SRC)
-set(EDGEAI_HDR)
-set(EDGEAI_RES)
-set(EDGEAI_UI)
-set(EDGEAI_TRANS)
+# Applications, Areg shared libraries, tools and models go to one folder.
+if (NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endif()
 
 set(AREG_EDGEAI_EXES)
 
 include("${EDGEAI_CMAKE_CONFIG}/setup.cmake")
 
-if(NOT ${QT_VERSION_MAJOR} GREATER_EQUAL 6)
-    message(FATAL_ERROR "AREG-EDGEAI: >>> You should use QT version 6 or newer to compile this project")
+include(GNUInstallDirs)
+if (AREG_EDGEAI_QT_ENABLED)
+    # Qt code generators run only for the applications, not for Areg SDK or llama.cpp.
+    set(CMAKE_AUTOUIC ON)
+    set(CMAKE_AUTOMOC ON)
+    set(CMAKE_AUTORCC ON)
+    include_directories("${EDGEAI_BASE}")
+    include("${EDGEAI_BASE}/CMakeLists.txt")
+
+    # The AI models go to the 'models' folder beside 'aiagent', copied again only when one changes.
+    file(GLOB_RECURSE _edgeai_models CONFIGURE_DEPENDS "${EDGEAI_MODELS}/*")
+    set(_edgeai_models_stamp "${CMAKE_CURRENT_BINARY_DIR}/edgeai-models-$<CONFIG>.stamp")
+    add_custom_command(OUTPUT "${_edgeai_models_stamp}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:aiagent>/models"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${EDGEAI_MODELS}" "$<TARGET_FILE_DIR:aiagent>/models"
+        COMMAND ${CMAKE_COMMAND} -E touch "${_edgeai_models_stamp}"
+        DEPENDS ${_edgeai_models}
+        COMMENT "Copying EdgeAI models beside aiagent"
+        VERBATIM
+    )
+    add_custom_target(copy-edgeai-models ALL DEPENDS "${_edgeai_models_stamp}")
+else()
+    message(STATUS "AREG-EDGEAI: >>> Qt6 not available, skipping GUI application targets.")
 endif()
 
-include_directories(${EDGEAI_BASE})
-include_directories(${EDGEAI_THIRDPARTY})
-
-include(GNUInstallDirs)
-include("${EDGEAI_BASE}/CMakeLists.txt")
-
 # ---------------------------------------------------------
-# Copy `areg.init` config file
-# ---------------------------------------------------------
-add_custom_target(copy-areg-config ALL
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${AREG_RESOURCES}/areg.init"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/config/areg.init"
-    COMMENT "Copying Areg configuration file into the build directory"
-)
-
-# ---------------------------------------------------------
-# Copy models
-# ---------------------------------------------------------
-
-# Copy all models recursively to runtime output
-add_custom_target(copy-edgeai-models ALL
-    COMMAND ${CMAKE_COMMAND} -E echo "Copying EdgeAI models..."
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/models"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${EDGEAI_MODELS}"
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/models"
-    COMMENT "Copying EdgeAI models to build directory"
-)
-
-# ---------------------------------------------------------
-# finalize apps
+# Finalize applications
 # ---------------------------------------------------------
 foreach(APP ${AREG_EDGEAI_EXES})
     areg_edgeai_finalize_apps(${APP})

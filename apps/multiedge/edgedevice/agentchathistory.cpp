@@ -18,7 +18,6 @@
 #include "multiedge/edgedevice/agentchathistory.hpp"
 
 #include "areg/base/DateTime.hpp"
-#include "areg/base/NEUtilities.hpp"
 #include <functional>
 #include <QBrush>
 #include <QFont>
@@ -180,9 +179,9 @@ QVariant AgentChatHistory::data(const QModelIndex& index, int role) const
 QString AgentChatHistory::displayName(const sChatEntry & entry, uint64_t next, int column) const
 {
     std::function fn {[this](uint64_t val, uint64_t next) -> QString{
-        DateTime tm(val);
-        String res = tm.formatTime();
-        QString result(QString::fromStdString(res.getData()));
+        areg::DateTime tm(val);
+        areg::String res = tm.format_time();
+        QString result(QString::fromStdString(res.as_string()));
         result += " | ";
         if (next > val)
         {
@@ -210,7 +209,7 @@ QString AgentChatHistory::displayName(const sChatEntry & entry, uint64_t next, i
 
 uint32_t AgentChatHistory::addRequest(const QString& question)
 {
-    return addRequest(question, DateTime::getNow());
+    return addRequest(question, areg::DateTime::timestamp());
 }
 
 uint32_t AgentChatHistory::addRequest(const QString& question, uint64_t when)
@@ -224,7 +223,7 @@ uint32_t AgentChatHistory::addRequest(const QString& question, uint64_t when)
 
 bool AgentChatHistory::addResponse(const QString& reply, uint32_t seqId)
 {
-    return addResponse(reply, seqId, DateTime::getNow());
+    return addResponse(reply, seqId, areg::DateTime::timestamp());
 }
     
 bool AgentChatHistory::addResponse(const QString& reply, uint32_t seqId, uint64_t when)
@@ -273,7 +272,7 @@ bool AgentChatHistory::addResponse(const QString& reply, uint32_t seqId, uint64_
 void AgentChatHistory::addFailure(const QString& text)
 {
     beginInsertRows(QModelIndex(), mSequence, mSequence);
-    sChatEntry entry{eChatSource::SourceEdgeAi, text, DateTime::getNow(), eMessageStatus::StatusError, mSequence};
+    sChatEntry entry{eChatSource::SourceEdgeAi, text, areg::DateTime::timestamp(), eMessageStatus::StatusError, mSequence};
     mHistory.push_back(entry);
     endInsertRows();
 }

@@ -46,5 +46,7 @@
 
 # other directories
 .vs/
+.copilot/
+.claude/
 build/
 *.gguf

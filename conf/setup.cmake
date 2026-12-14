@@ -1,59 +1,44 @@
-option(CMAKE_AUTOUIC "Handle UIC automatically for Qt targets" ON)
-option(CMAKE_AUTOMOC "Handle MOC automatically for Qt targets" ON)
-option(CMAKE_AUTORCC "Handle RCC automatically for Qt targets" ON)
+set(AREG_EDGEAI_QT_ENABLED OFF)
 
-find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets LinguistTools)
-find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets LinguistTools)
-
-# Location of fetched third-party sources (including AREG SDK).
-if (NOT DEFINED AREG_PACKAGES OR "${AREG_PACKAGES}" STREQUAL "")
-    set(AREG_PACKAGES "${CMAKE_BINARY_DIR}/packages")
-endif()
-
-include(FetchContent)
-set(FETCHCONTENT_BASE_DIR "${AREG_PACKAGES}")
-
-find_package(areg CONFIG)
-if (NOT areg_FOUND)
-    # ##################################################################
-    # AREG SDK not found as a package, fetching from GitHub.
-    # ##################################################################
-
-    # The root directory for AREG SDK build outputs.
-    set(AREG_BUILD_ROOT "${CMAKE_BINARY_DIR}")
-    set(AREG_PACKAGES   "${CMAKE_BINARY_DIR}/packages")
-    # Build Areg shared library.
-    set(AREG_BINARY     shared)
-    # Disable building AREG SDK examples, unit tests and build structures.
-    option(AREG_BUILD_TESTS     "Build areg-sdk tests"     OFF)
-    option(AREG_BUILD_EXAMPLES  "Build areg-sdk examples"  OFF)
-    option(AREG_GTEST_PACKAGE   "Build GTest"              OFF)
-    option(AREG_ENABLE_OUTPUTS  "AREG build structure"     OFF)
-    option(AREG_EXTENDED        "Escape building extended" OFF)
-
-    FetchContent_Declare(
-        areg
-        GIT_REPOSITORY https://github.com/aregtech/areg-sdk.git
-        GIT_TAG "master"
-    )
-    FetchContent_MakeAvailable(areg)
-
-    # Set the root directory of the fetched AREG SDK
-    set(AREG_SDK_ROOT         "${areg_SOURCE_DIR}")
-    set(AREG_CMAKE_CONFIG_DIR "${AREG_SDK_ROOT}/conf/cmake")
-    set(AREG_CMAKE            "${AREG_SDK_ROOT}/areg.cmake")
-    message(STATUS ">>> Fetched Areg SDK from GitHub to ${FETCHCONTENT_BASE_DIR}")
-    message(STATUS ">>> Location of 'areg.cmake' ${AREG_CMAKE}")
-
+find_package(QT NAMES Qt6 Qt5 COMPONENTS Widgets LinguistTools QUIET)
+if(QT_FOUND)
+    find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets LinguistTools)
+    if(QT_VERSION_MAJOR GREATER_EQUAL 6)
+        set(AREG_EDGEAI_QT_ENABLED ON)
+    else()
+        message(WARNING "AREG-EDGEAI: >>> Detected Qt${QT_VERSION_MAJOR}, but GUI applications require Qt6+. Building without GUI apps.")
+    endif()
 else()
-    # AREG SDK package found
-    message(STATUS ">>> Found AREG package at '${areg_DIR}',")
-    message(STATUS ">>> Libs: '${areg_LIBRARY}', Configs: '${areg_CONFIG}', Package Root: '${areg_ROOT}'")
-    message(STATUS ">>> Tools: '${AREG_SDK_TOOLS}', 'areg.cmake': ${AREG_CMAKE}")
+    message(WARNING "AREG-EDGEAI: >>> Qt was not found. Building without GUI apps (aiagent, edgedevice). Install Qt6 to enable them.")
 endif()
 
-include(${AREG_CMAKE})
-set(AREG_RESOURCES "${AREG_FRAMEWORK}/areg/resources")
+# Sources fetched by this project go to '<build>/packages'.
+if (NOT FETCHCONTENT_BASE_DIR)
+    set(FETCHCONTENT_BASE_DIR "${CMAKE_BINARY_DIR}/packages")
+endif()
+include(FetchContent)
+
+# ---------------------------------------------------------
+# Areg SDK: an installed package, or the sources
+# ---------------------------------------------------------
+set(AREG_SDK_GIT_REPO "https://github.com/aregtech/areg-sdk.git" CACHE STRING "Git repository to fetch Areg SDK from")
+set(AREG_SDK_GIT_TAG  "master" CACHE STRING "Branch or tag of Areg SDK to fetch, for example 'master' or 'v2.0.0'")
+
+FetchContent_Declare(areg
+    GIT_REPOSITORY  "${AREG_SDK_GIT_REPO}"
+    GIT_TAG         "${AREG_SDK_GIT_TAG}"
+    GIT_SHALLOW     TRUE
+    FIND_PACKAGE_ARGS CONFIG
+)
+FetchContent_MakeAvailable(areg)
+
+if (areg_FOUND)
+    message(STATUS "AREG-EDGEAI: >>> Using the installed Areg SDK package from '${areg_DIR}'")
+    set(AREG_SDK_ROOT "${areg_DIR}")
+else()
+    message(STATUS "AREG-EDGEAI: >>> Using Areg SDK sources from '${areg_SOURCE_DIR}'")
+    set(AREG_SDK_ROOT "${areg_SOURCE_DIR}")
+endif()
 
 # ---------------------------------------------------------
 # llama.cpp build options
@@ -69,10 +54,13 @@ set(GGML_CUDA       OFF CACHE BOOL "" FORCE) # explicitly off for now
 # ---------------------------------------------------------
 # Fetch llama.cpp
 # ---------------------------------------------------------
-FetchContent_Declare(
-    llama
-    GIT_REPOSITORY https://github.com/ggml-org/llama.cpp.git
-    GIT_TAG master
+set(LLAMA_GIT_REPO "https://github.com/ggml-org/llama.cpp.git" CACHE STRING "Git repository to fetch llama.cpp from")
+set(LLAMA_GIT_TAG  "master" CACHE STRING "Branch or tag of llama.cpp to fetch")
+
+FetchContent_Declare(llama
+    GIT_REPOSITORY  "${LLAMA_GIT_REPO}"
+    GIT_TAG         "${LLAMA_GIT_TAG}"
+    GIT_SHALLOW     TRUE
 )
 
 FetchContent_MakeAvailable(llama)
@@ -136,6 +124,9 @@ function(areg_edgeai_finalize_apps TARGET_APP_NAME)
         message(STATUS "Qt deployment skipped on Linux (handled by system packaging)")
     endif()
         
+    # Areg shared libraries and 'config/areg.init' beside the application.
+    aregDeployRuntime(${TARGET_APP_NAME})
+
     if(QT_VERSION_MAJOR EQUAL 6)
             qt_finalize_executable(${TARGET_APP_NAME})
     endif()
@@ -150,8 +141,10 @@ endfunction(areg_edgeai_finalize_apps)
 
 message(STATUS "-------------------- CMakeLists Status Report Begin --------------------")
 message(STATUS "AREG-EDGEAI: >>> Qt Version = \'${QT_VERSION_MAJOR}\'")
+message(STATUS "AREG-EDGEAI: >>> GUI apps enabled = ${AREG_EDGEAI_QT_ENABLED}")
 message(STATUS "AREG-EDGEAI: >>> CMAKE_PREFIX_PATH = ${CMAKE_PREFIX_PATH}")
-message(STATUS "AREG-EDGEAI: >>> AREG ROOT directory = ${AREG_SDK_ROOT}")
-message(STATUS "AREG-EDGEAI: >>> LLaMA ROOT directory = ${LLAMA_ROOT}")
+message(STATUS "AREG-EDGEAI: >>> Areg SDK = ${AREG_SDK_ROOT}")
+message(STATUS "AREG-EDGEAI: >>> llama.cpp = ${LLAMA_ROOT}")
+message(STATUS "AREG-EDGEAI: >>> Output directory = ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
 message(STATUS "-------------------- CMakeLists Status Report End ----------------------")
 message(STATUS CMAKE_SOURCE_DIR = ${CMAKE_SOURCE_DIR})

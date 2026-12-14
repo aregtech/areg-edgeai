@@ -7,7 +7,7 @@ list(APPEND MULTIEDGE_RES
 )
 
 list(APPEND EDGEDEVICE_HDR
-    "${MULTIEDGE_RESOURCE}/nemultiedgesettings.hpp"
+    "${MULTIEDGE_RESOURCE}/NEMultiEdgeSettings.hpp"
 )
 
 if (WIN32)
@@ -17,5 +17,5 @@ endif(WIN32)
 
 qt_create_translation(MULTIEDGE_TRANS_FILES ${CMAKE_SOURCE_DIR} ${MULTIEDGE_TRANS})
 
-# add service interface files.
-addServiceInterface(gen_multiedge multiedge/resources/MultiEdge.siml)
+# Code of the service interface, generated relative to the applications root.
+addServiceInterfaceEx(gen_multiedge "${EDGEAI_BASE}" multiedge/resources/MultiEdge.siml)

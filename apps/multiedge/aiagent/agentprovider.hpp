@@ -21,28 +21,29 @@
  * Includes
  ************************************************************************/
 
-#include "areg/base/GEGlobal.h"
+#include "areg/base/areg_global.h"
 #include "areg/component/Component.hpp"
-#include "multiedge/resources/MultiEdgeStub.hpp"
+#include "areg/component/Model.hpp"
+#include "multiedge/resources/MultiEdgeProviderBase.hpp"
 #include <QObject>
 #include "multiedge/aiagent/agentprocessor.hpp"
 
 class AIAgent;
 
 class AgentProvider : public QObject
-                    , public Component
-                    , public MultiEdgeStub
-                    , protected IEAgentProcessorEventConsumer
+                    , public areg::Component
+                    , public MultiEdgeProviderBase
+                    , protected AgentProcessorEventConsumer
 {
     Q_OBJECT
 
 private:
     struct sTextPrompt
     {
-        SessionID   sessionId{ 0 };
+        areg::SessionID sessionId{ 0 };
         uint32_t    agentSession{0};
         uint32_t    agentId{0};
-        String      prompt{};
+        areg::String prompt{};
     };
 
     using ListSession = std::vector<sTextPrompt>;
@@ -74,7 +75,7 @@ public:
     static void setTemperature(float newTemp, float newMinP);
     
 public:
-    AgentProvider(const NERegistry::ComponentEntry& entry, ComponentThread& owner);
+    AgentProvider(const areg::ComponentEntry& entry, areg::ComponentThread& owner);
     virtual ~AgentProvider(void) = default;
 
 //////////////////////////////////////////////////////////////////////////
@@ -90,7 +91,7 @@ public:
      * \param   textProcess The text to process.
      * \see     responseProcessText
      **/
-    virtual void requestProcessText(unsigned int sessionId, unsigned int agentId, const String& textProcess) override;
+    virtual void request_ProcessText(uint32_t sessionId, uint32_t agentId, const areg::String& textProcess) override;
 
     /**
      * \brief   Request call.
@@ -101,7 +102,7 @@ public:
      * \param   dataVideo   A binary buffer of video data to process.
      * \see     responseProcessVideo
      **/
-    virtual void requestProcessVideo(unsigned int sessionId, bool agentId, const String& cmdText, const SharedBuffer& dataVideo) override;
+    virtual void request_ProcessVideo(uint32_t sessionId, bool agentId, const areg::String& cmdText, const areg::SharedBuffer& dataVideo) override;
 
 protected:
 
@@ -114,7 +115,7 @@ protected:
      * \param   workerThreadName    The name of worker thread, which consumer should return
      * \return  Return valid pointer if worker thread has assigned consumer.
      **/
-    virtual IEWorkerThreadConsumer* workerThreadConsumer(const String& consumerName, const String& workerThreadName) override;
+    virtual areg::WorkerThreadConsumer* worker_thread_consumer(const areg::String& consumerName, const areg::String& workerThreadName) override;
 
     /**
      * \brief   This function is called when worker thread is started.
@@ -123,13 +124,13 @@ protected:
      * \param   consumer        The worker thread consumer object
      * \param   workerThread    The worker thread, which is started.
      **/
-    virtual void notifyWorkerThreadStarted(IEWorkerThreadConsumer& consumer, WorkerThread& workerThread);
+    virtual void notify_thread_started(areg::WorkerThreadConsumer& consumer, areg::WorkerThread& workerThread) override;
 
     /**
      * \brief  Override operation. Implement this function to receive events and make processing
      * \param  data    The data, which was passed as an event.
      **/
-    virtual void processEvent( const AgentProcessorEventData & data ) override;
+    virtual void process_event(const AgentProcessorEventData& data) override;
 
 protected:
 /************************************************************************/
@@ -143,7 +144,7 @@ protected:
      * \param   holder  The holder component of service interface of Stub,
      *                  which started up.
      **/
-    virtual void startupServiceInterface( Component & holder ) override;
+    virtual void startup_service_interface(areg::Component& holder) override;
 
     /**
      * \brief   This function is triggered by Component when shuts down.
@@ -151,13 +152,13 @@ protected:
      * \param   holder  The holder component of service interface of Stub,
      *                  which shuts down.
      **/
-    virtual void shutdownServiceInterface ( Component & holder ) override;
+    virtual void shutdown_service_interface(areg::Component& holder) noexcept override;
 
 signals:
     
     void signalServiceStarted(bool isStarted);
     
-    void signalEdgeAgent(NEMultiEdge::eEdgeAgent newValue);
+    void signalEdgeAgent(MultiEdge::eEdgeAgent newValue);
     
     void signalActiveModelChanged(QString modelName);
     
@@ -177,7 +178,7 @@ private:
     AIAgent*        mAIAgent;
     eAgentState     mAgentState;
     ListSession     mListSessions;
-    WorkerThread*   mWorkerThread;
+    areg::WorkerThread* mWorkerThread;
     AgentProcessor  mAgentProcessor;
 };
 

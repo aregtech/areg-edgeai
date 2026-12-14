@@ -16,9 +16,9 @@
  ************************************************************************/
 #include "multiedge/aiagent/agentprocessor.hpp"
 #include "areg/component/WorkerThread.hpp"
-#include "multiedge/resources/nemultiedgesettings.hpp"
+#include "multiedge/resources/NEMultiEdgeSettings.hpp"
 #include "areg/component/ComponentThread.hpp"
-#include "areg/logging/GELog.h"
+#include "areg/logging/areg_log.h"
 
 #include <QFileInfo>
 #include <algorithm>
@@ -34,7 +34,7 @@ AgentProcessorEventData::AgentProcessorEventData(void)
 {
 }
 
-AgentProcessorEventData::AgentProcessorEventData(AgentProcessorEventData::eAction action, const String& modelPath)
+AgentProcessorEventData::AgentProcessorEventData(AgentProcessorEventData::eAction action, const areg::String& modelPath)
     : mAction   (action)
     , mData     ()
 {
@@ -49,7 +49,7 @@ AgentProcessorEventData::AgentProcessorEventData(AgentProcessorEventData::eActio
     mData << probability;
 }
 
-AgentProcessorEventData::AgentProcessorEventData(AgentProcessorEventData::eAction action, uint32_t sessionId, const String& prompt)
+AgentProcessorEventData::AgentProcessorEventData(AgentProcessorEventData::eAction action, uint32_t sessionId, const areg::String& prompt)
     : mAction   (action)
     , mData     ()
 {
@@ -57,7 +57,7 @@ AgentProcessorEventData::AgentProcessorEventData(AgentProcessorEventData::eActio
     mData << prompt;
 }
 
-AgentProcessorEventData::AgentProcessorEventData(AgentProcessorEventData::eAction action, uint32_t sessionId, const String& prompt, const SharedBuffer& video)
+AgentProcessorEventData::AgentProcessorEventData(AgentProcessorEventData::eAction action, uint32_t sessionId, const areg::String& prompt, const areg::SharedBuffer& video)
     : mAction   (action)
     , mData     ()
 {
@@ -113,9 +113,9 @@ AgentProcessorEventData& AgentProcessorEventData::operator = (AgentProcessorEven
 //////////////////////////////////////////////////////////////////////////
 // AgentProcessor class implementation
 //////////////////////////////////////////////////////////////////////////
-DEF_LOG_SCOPE(multiedge_aiagent_AgentProcessor_processEvent);
-DEF_LOG_SCOPE(multiedge_aiagent_AgentProcessor_processText);
-DEF_LOG_SCOPE(multiedge_aiagent_AgentProcessor_activateModel);
+DEF_LOG_SCOPE(multiedge_aiagent_AgentProcessor, process_event);
+DEF_LOG_SCOPE(multiedge_aiagent_AgentProcessor, process_text);
+DEF_LOG_SCOPE(multiedge_aiagent_AgentProcessor, activate_model);
 
 uint32_t AgentProcessor::optThreadCount(void)
 {
@@ -130,8 +130,8 @@ uint32_t AgentProcessor::defThreadCount(void)
 }
 
 AgentProcessor::AgentProcessor(void)
-    : IEWorkerThreadConsumer(NEMultiEdgeSettings::CONSUMER_NAME)
-    , IEAgentProcessorEventConsumer( )
+    : areg::WorkerThreadConsumer(NEMultiEdgeSettings::CONSUMER_NAME)
+    , AgentProcessorEventConsumer()
     , mCompThread           (nullptr)
     , mSessionId            (0xFFFFFFFF)
     , mModelParams          (llama_model_default_params())
@@ -145,22 +145,22 @@ AgentProcessor::AgentProcessor(void)
 {
 }
 
-void AgentProcessor::registerEventConsumers(WorkerThread& workThread, ComponentThread& masterThread)
+void AgentProcessor::register_event_consumers(areg::WorkerThread& workThread, areg::ComponentThread& masterThread)
 {
     mCompThread = &masterThread;
-    AgentProcessorEvent::addListener(static_cast<IEAgentProcessorEventConsumer&>(*this), static_cast<DispatcherThread &>(workThread));
+    AgentProcessorEvent::add_listener(static_cast<AgentProcessorEventConsumer&>(*this), static_cast<areg::DispatcherThread&>(workThread));
 }
 
-void AgentProcessor::unregisterEventConsumers(WorkerThread& workThread)
+void AgentProcessor::unregister_event_consumers(areg::WorkerThread& workThread)
 {
     mCompThread = nullptr;
-    AgentProcessorEvent::removeListener(static_cast<IEAgentProcessorEventConsumer&>(*this), static_cast<DispatcherThread&>(workThread));
+    AgentProcessorEvent::remove_listener(static_cast<AgentProcessorEventConsumer&>(*this), static_cast<areg::DispatcherThread&>(workThread));
     freeModel();
 }
 
-void AgentProcessor::processEvent(const AgentProcessorEventData& data)
+void AgentProcessor::process_event(const AgentProcessorEventData& data)
 {
-    LOG_SCOPE(multiedge_aiagent_AgentProcessor_processEvent);
+    LOG_SCOPE(multiedge_aiagent_AgentProcessor, process_event);
     if (mCompThread == nullptr)
         return;
 
@@ -168,30 +168,30 @@ void AgentProcessor::processEvent(const AgentProcessorEventData& data)
     {
     case AgentProcessorEventData::ActionProcessText:
     {
-        const SharedBuffer& evData = data.getData();
-        String prompt;
+        const areg::SharedBuffer& evData = data.getData();
+        areg::String prompt;
         evData >> mSessionId;
         evData >> prompt;
-        LOG_DBG("Processing prompt [ %s ]", prompt.getString());
-        String response = processText(prompt);
-        AgentProcessorEvent::sendEvent(AgentProcessorEventData(AgentProcessorEventData::ActionReplyText, mSessionId, response), static_cast<DispatcherThread&>(*mCompThread));
+        LOG_DBG("Processing prompt [ %s ]", prompt.as_string());
+        areg::String response = process_text(prompt);
+        AgentProcessorEvent::send_event(AgentProcessorEventData(AgentProcessorEventData::ActionReplyText, mSessionId, response), static_cast<areg::DispatcherThread&>(*mCompThread));
     }
     break;
 
     case AgentProcessorEventData::ActionActivateModel:
     {
-        const SharedBuffer& evData = data.getData();
-        String modelPath;
+        const areg::SharedBuffer& evData = data.getData();
+        areg::String modelPath;
         evData >> modelPath;
-        LOG_INFO("Loading model [ %s ]", modelPath.getString());
-        mModelPath = activateModel(modelPath);
-        AgentProcessorEvent::sendEvent(AgentProcessorEventData(AgentProcessorEventData::ActionModelActivated, mModelPath), static_cast<DispatcherThread&>(*mCompThread));
+        LOG_INFO("Loading model [ %s ]", modelPath.as_string());
+        mModelPath = activate_model(modelPath);
+        AgentProcessorEvent::send_event(AgentProcessorEventData(AgentProcessorEventData::ActionModelActivated, mModelPath), static_cast<areg::DispatcherThread&>(*mCompThread));
     }
     break;
 
     case AgentProcessorEventData::ActionTemperature:
     {
-        const SharedBuffer& evData = data.getData();
+        const areg::SharedBuffer& evData = data.getData();
         float temperature = 0.5f;
         float probability = 0.05f;
         evData >> temperature;
@@ -204,7 +204,7 @@ void AgentProcessor::processEvent(const AgentProcessorEventData& data)
         
     case AgentProcessorEventData::ActionSetLimits:
     {
-        const SharedBuffer& evData = data.getData();
+        const areg::SharedBuffer& evData = data.getData();
         uint32_t maxText    { DEF_CHARS };
         uint32_t maxToken   { DEF_TOKENS };
         uint32_t maxBatch   { DEF_BATCHING };
@@ -226,12 +226,12 @@ void AgentProcessor::processEvent(const AgentProcessorEventData& data)
     }
 }
 
-String AgentProcessor::processText(const String& prompt)
+areg::String AgentProcessor::process_text(const areg::String& prompt)
 {
-    LOG_SCOPE(multiedge_aiagent_AgentProcessor_processText);
+    LOG_SCOPE(multiedge_aiagent_AgentProcessor, process_text);
 
-    String response;
-    if (prompt.isEmpty() || mLLMModel == nullptr)
+    areg::String response;
+    if (prompt.is_empty() || mLLMModel == nullptr)
     {
         LOG_ERR("Prompt empty or model not activated");
         return response;
@@ -276,7 +276,7 @@ String AgentProcessor::processText(const String& prompt)
 
     // Tokenize prompt
     const bool add_bos = true;
-    const int n_prompt = -llama_tokenize(vocab, prompt.getString(), prompt.getLength(), nullptr, 0, add_bos, true);
+    const int n_prompt = -llama_tokenize(vocab, prompt.as_string(), prompt.length(), nullptr, 0, add_bos, true);
 
     if (n_prompt <= 0)
     {
@@ -287,7 +287,7 @@ String AgentProcessor::processText(const String& prompt)
     }
 
     std::vector<llama_token> tokens(n_prompt);
-    if (llama_tokenize(vocab, prompt.getString(), prompt.getLength(), tokens.data(), tokens.size(), add_bos, true) < 0)
+    if (llama_tokenize(vocab, prompt.as_string(), prompt.length(), tokens.data(), tokens.size(), add_bos, true) < 0)
     {
         LOG_ERR("Tokenization failed");
         llama_sampler_free(smpl);
@@ -308,7 +308,7 @@ String AgentProcessor::processText(const String& prompt)
     // Generation loop
     response.reserve(mTextLimit);
     char buf[DEF_CHARS];
-    String sentence;
+    areg::String sentence;
     sentence.reserve(DEF_CHARS);
     constexpr std::string_view space{" "};
 
@@ -319,8 +319,8 @@ String AgentProcessor::processText(const String& prompt)
 
         if (llama_vocab_is_eog(vocab, token))
         {
-            sentence.trimAll();
-            LOG_INFO("Adding last piece [ %s ]", sentence.getString());
+            sentence.trim_all();
+            LOG_INFO("Adding last piece [ %s ]", sentence.as_string());
             response += sentence;
             LOG_DBG("End of generation token reached, interrupting text processing.");
             break;
@@ -334,11 +334,11 @@ String AgentProcessor::processText(const String& prompt)
         }
 
         sentence.append(buf, n);
-        const char ch{ sentence.isEmpty() ? '\0' : sentence.getData().back()};
+        const char ch{ sentence.is_empty() ? '\0' : sentence.as_string()[sentence.length() - 1] };
         if ((ch == '.') || (ch == '!') || (ch == '?'))
         {
-            sentence.trimAll();
-            LOG_INFO("Appending sentence: [ %s ]", sentence.getString());
+            sentence.trim_all();
+            LOG_INFO("Appending sentence: [ %s ]", sentence.as_string());
             response += sentence;
             if (mTemperature == 0.0f)
             {
@@ -346,7 +346,7 @@ String AgentProcessor::processText(const String& prompt)
                 LOG_WARN("Greedy mode - flushing per sentence.");
                 break;
             }
-            else if (response.getLength() >= mTextLimit)
+            else if (response.length() >= mTextLimit)
             {
                 LOG_WARN("Maximum character limit reached, interrupting text processing.");
                 break;
@@ -356,10 +356,10 @@ String AgentProcessor::processText(const String& prompt)
             sentence.clear();
             sentence.reserve(DEF_CHARS);
         }
-        else if (sentence.getLength() >= 300)
+        else if (sentence.length() >= 300)
         {
-            sentence.trimAll();
-            LOG_INFO("Appending sentence: [ %s ]", sentence.getString());
+            sentence.trim_all();
+            LOG_INFO("Appending sentence: [ %s ]", sentence.as_string());
             response += sentence;
             response += space;
             sentence.clear();
@@ -382,16 +382,16 @@ String AgentProcessor::processText(const String& prompt)
     return response;
 }
 
-String AgentProcessor::activateModel(const String& modelPath)
+areg::String AgentProcessor::activate_model(const areg::String& modelPath)
 {
-    LOG_SCOPE(multiedge_aiagent_AgentProcessor_activateModel);
+    LOG_SCOPE(multiedge_aiagent_AgentProcessor, activate_model);
 
-    if (modelPath.isEmpty())
-        return String();
+    if (modelPath.is_empty())
+        return areg::String();
 
-    QFileInfo fi(QString::fromUtf8(modelPath.getString()));
+    QFileInfo fi(QString::fromUtf8(modelPath.as_string()));
     if (!fi.exists() || !fi.isFile())
-        return String();
+        return areg::String();
 
     freeModel();
 
@@ -404,7 +404,7 @@ String AgentProcessor::activateModel(const String& modelPath)
     if (mLLMModel == nullptr)
     {
         LOG_ERR("Model load failed");
-        return String();
+        return areg::String();
     }
 
     // Context is NOT created here on purpose

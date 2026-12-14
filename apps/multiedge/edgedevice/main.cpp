@@ -41,7 +41,7 @@ int main(int argc, char *argv[])
         }
     }
 
-    Application::initApplication(true, true, false);
+    areg::Application::setup(true, true, false);
 
     a.setApplicationName("Edge Device");
     EdgeDevice w;

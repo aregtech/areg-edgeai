@@ -36,7 +36,7 @@ traceable, and ready for production from the start.
 
 ## Project Building
 
-Projects in this repository are built with the [**AREG Framework**](https://github.com/aregtech/areg-sdk), [**Qt**](https://www.qt.io/development/download-qt-installer-oss) for UI development, and the [**llama.cpp**](https://github.com/ggml-org/llama.cpp) Edge AI engine. **CMake** is used as the primary build system, and both `areg` and `llama.cpp` are automatically downloaded and built during the build process. Building with **Qt Creator** is recommended, though command-line builds are fully supported if the required Qt packages are installed. 
+Projects in this repository are built with the [**AREG Framework**](https://github.com/aregtech/areg-sdk), [**Qt**](https://www.qt.io/development/download-qt-installer-oss) for UI development, and the [**llama.cpp**](https://github.com/ggml-org/llama.cpp) Edge AI engine. **CMake** is used as the primary build system, and both `areg` (Areg SDK 2.0.0) and `llama.cpp` are automatically downloaded and built during the build process, unless you point the build to an installed package or a local source tree (see [Building](#building)). Building with **Qt Creator** is recommended, though command-line builds are fully supported if the required Qt packages are installed. 
 
 > [!IMPORTANT]
 > To run the applications, you must have AI models compatible with `llama.cpp`. Compatible models are available on [Hugging Face](https://huggingface.co/models); filter by `llama.cpp` and `TextGeneration`. For convenience, place the models in the `./models/llama/text` directory so they are automatically copied to the application working directory during build.
@@ -45,16 +45,19 @@ Projects in this repository are built with the [**AREG Framework**](https://gith
 
 - **C++17 compatible compiler**  
   GCC, Clang, MSVC, or MinGW
-- **CMake 3.20 or newer**  
+- **CMake 3.25 or newer**  
   Required to build applications
+- **Areg SDK 2.0.0 or newer**  
+  Required to build applications. If no installed package or local source tree is given, it is downloaded and built automatically
 - **Java 17 or newer**  
   Required for code generation tools
-- **Qt 5.12 or newer**  
-  Required for UI based projects
+- **Qt 6.x (Widgets + LinguistTools)**  
+  Required to build the `aiagent` and `edgedevice` GUI applications
 - **Supported Edge AI engine**  
   Currently, only `llama.cpp` is supported.
 - **Other tools**  
-  For advanced log or service interface visualization, the optional [**Lusan**](https://github.com/aregtech/areg-sdk-tools) tool can be built and used alongside these projects.
+  - `mtrouter` (multi-target router) is required to route messages between applications. It can be built from the Areg SDK or downloaded as a prebuilt binary from the Areg SDK Releases.
+  - For advanced log or service interface visualization, the optional [**Lusan**](https://github.com/aregtech/areg-sdk-tools) tool can be built and used alongside these projects.
 
 ### Supported Platforms
 
@@ -62,6 +65,54 @@ Projects in this repository are built with the [**AREG Framework**](https://gith
   Linux and Windows
 - **Hardware architectures**  
   x86, x86_64, ARM, and AArch64
+
+> [!NOTE]
+> If Qt is not installed, CMake still configures successfully, but GUI targets (`aiagent`, `edgedevice`) are skipped.
+> On Ubuntu/WSL, install Qt 6 development packages, for example:
+> `sudo apt install qt6-base-dev qt6-tools-dev qt6-tools-dev-tools`
+
+### Building
+
+**Qt Creator:** open `CMakeLists.txt`, choose a Qt 6 kit, and build.
+
+**Command line:**
+
+```bash
+cmake -B build -DCMAKE_PREFIX_PATH=<path-to-Qt>/6.8.0/msvc2022_64
+cmake --build build --config Release --parallel
+```
+
+The applications, the Areg shared libraries, `mtrouter`, `logcollector` and `config/areg.init` are written to `build/bin` (`build/bin/<Config>` with a multi-configuration generator such as Visual Studio). The models of `./models` are copied into the `models` folder beside `aiagent`, again only when a model file changes.
+
+Areg SDK is taken from the first source that applies:
+
+1. a local source tree, given with `-DFETCHCONTENT_SOURCE_DIR_AREG=<path-to-areg-sdk>`;
+2. an installed package (`find_package(areg CONFIG)`), for example from vcpkg or `cmake --install`, found through `CMAKE_PREFIX_PATH`;
+3. the Git repository, `AREG_SDK_GIT_REPO` at `AREG_SDK_GIT_TAG`.
+
+| Option | Default | Description |
+|---|---|---|
+| `CMAKE_PREFIX_PATH` | | Where Qt 6 and an installed Areg SDK package are found. |
+| `AREG_SDK_GIT_TAG` | `master` | Branch or tag of Areg SDK to download, for example `v2.0.0`. |
+| `AREG_SDK_GIT_REPO` | `https://github.com/aregtech/areg-sdk.git` | Repository of Areg SDK. |
+| `FETCHCONTENT_SOURCE_DIR_AREG` | | Local Areg SDK source tree to build instead of downloading one. |
+| `AREG_LIB_TYPE` | `shared` | `shared` or `static` Areg library, when Areg SDK is built from sources. |
+| `LLAMA_GIT_TAG` | `master` | Branch or tag of `llama.cpp` to download. |
+| `LLAMA_GIT_REPO` | `https://github.com/ggml-org/llama.cpp.git` | Repository of `llama.cpp`. |
+| `FETCHCONTENT_SOURCE_DIR_LLAMA` | | Local `llama.cpp` source tree to build instead of downloading one. |
+
+Example, building against a local Areg SDK tree:
+
+```bash
+cmake -B build -DCMAKE_PREFIX_PATH=<path-to-Qt> -DFETCHCONTENT_SOURCE_DIR_AREG=<path-to-areg-sdk>
+cmake --build build --config Release --parallel
+```
+
+### Running the Demos
+
+> [!IMPORTANT]
+> Since all demo applications suppose to run in a networked environment, make sure that `mtrouter` is reachable from all machines where applications are executed. Adjust firewall settings if necessary. Adjust `areg.init` configuration files to set correct IP addresses and ports for `mtrouter` and optional `logcollector` services. Start `mtrouter` to try applications.  
+> If `mtrouter` application was not available on the machine or Areg SDK package was not installed, it is automatically built when building demo applications and placed in the working directory.
 
 ---
 
@@ -95,15 +146,15 @@ A single AI agent processes text requests from multiple clients connected over a
    Run `mtrouter` as a console application or system service on any machine in the network.
    - Ensure the `./config/areg.init` file is present in the working directory.
    - Verify that the router IP address and port are correctly configured using  
-     [`router::*::address::tcpip`](https://github.com/aregtech/areg-sdk/blob/master/framework/areg/resources/areg.init#L188) and  
-     [`router::*::port::tcpip`](https://github.com/aregtech/areg-sdk/blob/master/framework/areg/resources/areg.init#L189).
+     [`router::*::address::tcpip`](https://github.com/aregtech/areg-sdk/blob/master/framework/areg/resources/areg.init#L318) and  
+     [`router::*::port::tcpip`](https://github.com/aregtech/areg-sdk/blob/master/framework/areg/resources/areg.init#L319).
 
 3. **(Optional) Start `logcollector`**  
    If you plan to visualize logs in **Lusan**, start `logcollector` as a console application or system service.
    - Ensure `./config/areg.init` is available.
    - Configure the logger IP address and port using  
-     [`logger::*::address::tcpip`](https://github.com/aregtech/areg-sdk/blob/master/framework/areg/resources/areg.init#L197) and  
-     [`logger::*::port::tcpip`](https://github.com/aregtech/areg-sdk/blob/master/framework/areg/resources/areg.init#L198).
+     [`logger::*::address::tcpip`](https://github.com/aregtech/areg-sdk/blob/master/framework/areg/resources/areg.init#L353) and  
+     [`logger::*::port::tcpip`](https://github.com/aregtech/areg-sdk/blob/master/framework/areg/resources/areg.init#L354).
 
 4. **Start `aiagent` (AI Service Provider)**  
    Run `aiagent` on a sufficiently powerful machine.
