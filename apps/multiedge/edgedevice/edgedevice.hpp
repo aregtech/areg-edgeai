@@ -22,7 +22,7 @@
  ************************************************************************/
 #include <QDialog>
 
-#include "multiedge/resources/NEMultiEdge.hpp"
+#include "multiedge/resources/MultiEdge.hpp"
 QT_BEGIN_NAMESPACE
 namespace Ui {
 class EdgeDevice;
@@ -56,13 +56,13 @@ public slots:
     
     void slotAgentQueueSize(uint32_t queueSize);
     
-    void slotAgentType(NEMultiEdge::eEdgeAgent EdgeAgent);
+    void slotAgentType(MultiEdge::eEdgeAgent EdgeAgent);
     
     void slotTextProcessed(uint32_t id, QString reply, uint64_t stamp);
     
-    void slotVideoProcessed(uint32_t id, SharedBuffer video);
+    void slotVideoProcessed(uint32_t id, areg::SharedBuffer video);
     
-    void slotAgentProcessingFailed(NEMultiEdge::eEdgeAgent agent, NEService::eResultType reason);
+    void slotAgentProcessingFailed(MultiEdge::eEdgeAgent agent, areg::ResultType reason);
 
 private:
 

@@ -18,7 +18,7 @@
 #include "ui/ui_EdgeDevice.h"
 
 #include "areg/appbase/Application.hpp"
-#include "areg/base/NEUtilities.hpp"
+#include "areg/base/UtilityDefs.hpp"
 #include "areg/component/ComponentLoader.hpp"
 #include "areg/ipc/ConnectionConfiguration.hpp"
 #include "multiedge/resources/NEMultiEdgeSettings.hpp"
@@ -66,7 +66,7 @@ void EdgeDevice::slotAgentQueueSize(uint32_t queueSize)
     ui->TxtQueueSize->setText(QString::number(queueSize));
 }
 
-void EdgeDevice::slotAgentType(NEMultiEdge::eEdgeAgent EdgeAgent)
+void EdgeDevice::slotAgentType(MultiEdge::eEdgeAgent EdgeAgent)
 {
     const QString _agents[]
     {
@@ -87,17 +87,17 @@ void EdgeDevice::slotTextProcessed(uint32_t id, QString reply, uint64_t stamp)
     }
 }
 
-void EdgeDevice::slotVideoProcessed(uint32_t id, SharedBuffer video)
+void EdgeDevice::slotVideoProcessed(uint32_t id, areg::SharedBuffer video)
 {
 }
 
-void EdgeDevice::slotAgentProcessingFailed(NEMultiEdge::eEdgeAgent agent, NEService::eResultType reason)
+void EdgeDevice::slotAgentProcessingFailed(MultiEdge::eEdgeAgent agent, areg::ResultType reason)
 {
     if (mModel != nullptr)
     {
-        QString text{ NEMultiEdge::getString(agent) };
+        QString text{ MultiEdge::as_string(agent) };
         text += ": Failed to process a request, reason = ";
-        text += NEService::getString(reason);
+        text += areg::as_string(reason);
         mModel->addFailure(text);
     }
 }
@@ -180,15 +180,15 @@ inline QPlainTextEdit* EdgeDevice::ctrlDisplay(void) const
 
 void EdgeDevice::setupData(void)
 {
-    ConnectionConfiguration config(NERemoteService::eRemoteServices::ServiceRouter, NERemoteService::eConnectionTypes::ConnectTcpip);
-    if (config.isConfigured())
+    areg::ConnectionConfiguration config(areg::RemoteServiceKind::Router, areg::ConnectionType::Tcpip);
+    if (config.is_configured())
     {
-        mPort = static_cast<uint16_t>(config.getConnectionPort());
-        mAddress = config.getConnectionAddress();
+        mPort    = static_cast<uint16_t>(config.connection_port());
+        mAddress = QString::fromStdString(config.connection_address().as_string());
     }
 
-    String name = NEUtilities::generateName(NEMultiEdgeSettings::SERVICE_CONSUMER.data());
-    mName = QString::fromStdString(name.getData());
+    areg::String name = areg::generate_name(NEMultiEdgeSettings::SERVICE_CONSUMER.data());
+    mName = QString::fromStdString(name.as_string());
     ctrlAddress()->setText(mAddress);
     ctrlPort()->setText(QString::number(mPort));
     ctrlName()->setText(mName);
@@ -243,17 +243,17 @@ bool EdgeDevice::routerConnect(void)
     mPort = static_cast<uint16_t>(ctrlPort()->text().toUInt());
     mName = ctrlName()->text();
 
-    ConnectionConfiguration config(NERemoteService::eRemoteServices::ServiceRouter, NERemoteService::eConnectionTypes::ConnectTcpip);
-    if (config.isConfigured())
+    areg::ConnectionConfiguration config(areg::RemoteServiceKind::Router, areg::ConnectionType::Tcpip);
+    if (config.is_configured())
     {
-        config.setConnectionAddress(mAddress.toStdString());
-        config.setConnectionPort(mPort);
-        if (Application::startMessageRouting(mAddress.toStdString().c_str(), mPort))
+        config.set_connection_address(areg::String(mAddress.toStdString()));
+        config.set_connection_port(mPort);
+        if (areg::Application::connect_router())
         {
-            NERegistry::Model model = AgentConsumer::createModel(mName, this);
-            VERIFY(ComponentLoader::addModelUnique(model));
-            ASSERT(Application::isModelLoaded(NEMultiEdgeSettings::MODEL_CONSUMER.data()) == false);
-            return Application::loadModel(NEMultiEdgeSettings::MODEL_CONSUMER.data());
+            areg::Model model = AgentConsumer::createModel(mName, this);
+            VERIFY(areg::ComponentLoader::add_model_unique(model));
+            ASSERT(areg::Application::is_model_loaded(NEMultiEdgeSettings::MODEL_CONSUMER.data()) == false);
+            return areg::Application::load_model(NEMultiEdgeSettings::MODEL_CONSUMER.data());
         }
     }
 
@@ -262,14 +262,14 @@ bool EdgeDevice::routerConnect(void)
 
 void EdgeDevice::routerDisconnect(void)
 {
-    Application::unloadModel(NEMultiEdgeSettings::MODEL_CONSUMER.data());
-    Application::stopMessageRouting();
-    ComponentLoader::removeComponentModel(NEMultiEdgeSettings::MODEL_CONSUMER);
+    areg::Application::unload_model(NEMultiEdgeSettings::MODEL_CONSUMER.data());
+    areg::Application::disconnect_router();
+    areg::ComponentLoader::remove_component_model(NEMultiEdgeSettings::MODEL_CONSUMER.data());
 }
 
 void EdgeDevice::onConnectClicked(bool checked)
 {
-    if (Application::isRouterConnected() == false)
+    if (areg::Application::router_state() != areg::RouterState::Connected)
     {
         if (routerConnect())
         {

@@ -18,11 +18,9 @@
 #include "ui/ui_AIAgent.h"
 
 #include "areg/appbase/Application.hpp"
-#include "areg/base/NEUtilities.hpp"
 #include "areg/component/ComponentLoader.hpp"
-#include "areg/component/NEService.hpp"
 #include "areg/ipc/ConnectionConfiguration.hpp"
-#include "multiedge/resources/nemultiedgesettings.hpp"
+#include "multiedge/resources/NEMultiEdgeSettings.hpp"
 #include "multiedge/aiagent/agentprovider.hpp"
 #include "multiedge/aiagent/agentchathistory.hpp"
 #include "multiedge/aiagent/agentprocessor.hpp"
@@ -36,7 +34,7 @@
 BEGIN_MODEL(NEMultiEdgeSettings::MODEL_PROVIDER.data())
     BEGIN_REGISTER_THREAD(NEMultiEdgeSettings::AGENT_THREAD.data())
         BEGIN_REGISTER_COMPONENT(NEMultiEdgeSettings::SERVICE_PROVIDER.data(), AgentProvider)
-            REGISTER_IMPLEMENT_SERVICE(NEMultiEdge::ServiceName, NEMultiEdge::InterfaceVersion)
+            REGISTER_IMPLEMENT_SERVICE(MultiEdge::ServiceName, MultiEdge::InterfaceVersion)
             REGISTER_WORKER_THREAD(NEMultiEdgeSettings::WORKER_THREAD.data(), NEMultiEdgeSettings::CONSUMER_NAME.data())
         END_REGISTER_COMPONENT(NEMultiEdgeSettings::SERVICE_PROVIDER.data())
     END_REGISTER_THREAD(NEMultiEdgeSettings::AGENT_THREAD.data())
@@ -78,7 +76,7 @@ void AIAgent::slotActiveModelChanged(QString modelName)
     ctrlActiveModel()->setText(modelName);
 }
 
-void AIAgent::slotAgentType(NEMultiEdge::eEdgeAgent EdgeAgent)
+void AIAgent::slotAgentType(MultiEdge::eEdgeAgent EdgeAgent)
 {
     const QString _agents[]
     {
@@ -107,17 +105,17 @@ void AIAgent::slotTextProcessed(uint32_t sessionId, uint32_t seqId, uint32_t id,
     }
 }
 
-void AIAgent::slotVideoProcessed(uint32_t sessionId, uint32_t seqId, uint32_t id, SharedBuffer video)
+void AIAgent::slotVideoProcessed(uint32_t sessionId, uint32_t seqId, uint32_t id, areg::SharedBuffer video)
 {
 }
 
-void AIAgent::slotAgentProcessingFailed(NEMultiEdge::eEdgeAgent agent, NEService::eResultType reason)
+void AIAgent::slotAgentProcessingFailed(MultiEdge::eEdgeAgent agent, areg::ResultType reason)
 {
     if (mModel != nullptr)
     {
-        QString text{NEMultiEdge::getString(agent)};
+        QString text{MultiEdge::as_string(agent)};
         text += ": Failed to process a request, reason = ";
-        text += NEService::getString(reason);
+        text += areg::as_string(reason);
         mModel->addFailure(text);
     }
 }
@@ -283,14 +281,13 @@ void AIAgent::onTableSelChanged(const QModelIndex &index)
 
 void AIAgent::setupData(void)
 {
-    ConnectionConfiguration config(NERemoteService::eRemoteServices::ServiceRouter, NERemoteService::eConnectionTypes::ConnectTcpip);
-    if (config.isConfigured())
+    areg::ConnectionConfiguration config(areg::RemoteServiceKind::Router, areg::ConnectionType::Tcpip);
+    if (config.is_configured())
     {
-        mPort   = static_cast<uint16_t>(config.getConnectionPort());
-        mAddress= config.getConnectionAddress();
+        mPort    = static_cast<uint16_t>(config.connection_port());
+        mAddress = QString::fromStdString(config.connection_address().as_string());
     }
     
-    String name = NEUtilities::generateName(NEMultiEdgeSettings::SERVICE_CONSUMER.data());
     ctrlAddress()->setText(mAddress);
     ctrlPort()->setText(QString::number(mPort));
     ui->TxtQueueSize->setText("N/A");
@@ -382,16 +379,16 @@ bool AIAgent::routerConnect(void)
     mAddress= ctrlAddress()->text();
     mPort   = static_cast<uint16_t>(ctrlPort()->text().toUInt());
     
-    ConnectionConfiguration config(NERemoteService::eRemoteServices::ServiceRouter, NERemoteService::eConnectionTypes::ConnectTcpip);
-    if (config.isConfigured())
+    areg::ConnectionConfiguration config(areg::RemoteServiceKind::Router, areg::ConnectionType::Tcpip);
+    if (config.is_configured())
     {
-        config.setConnectionAddress(mAddress.toStdString());
-        config.setConnectionPort(mPort);
-        if (Application::startMessageRouting(mAddress.toStdString().c_str(), mPort))
+        config.set_connection_address(areg::String(mAddress.toStdString()));
+        config.set_connection_port(mPort);
+        if (areg::Application::connect_router())
         {
             mModel->resetHistory();
             ctrlTab()->setCurrentIndex(1);
-            if (ComponentLoader::setComponentData(NEMultiEdgeSettings::SERVICE_PROVIDER.data(), std::make_any<AIAgent *>(this)))
+            if (areg::ComponentLoader::set_component_data(NEMultiEdgeSettings::SERVICE_PROVIDER.data(), std::make_any<AIAgent *>(this)))
             {
                 QListWidgetItem * item = ctrlModels()->currentItem();
                 if (item != nullptr)
@@ -401,7 +398,7 @@ bool AIAgent::routerConnect(void)
                 
                 QFileInfo fi(mModelDir, mAIModelName);
                 mAIModelPath = fi.exists() ? fi.absoluteFilePath() : QString();
-                return Application::loadModel(NEMultiEdgeSettings::MODEL_PROVIDER.data());
+                return areg::Application::load_model(NEMultiEdgeSettings::MODEL_PROVIDER.data());
             }
         }
     }
@@ -411,13 +408,13 @@ bool AIAgent::routerConnect(void)
 
 void AIAgent::routerDisconnect(void)
 {
-    Application::unloadModel(nullptr);
-    Application::stopMessageRouting();
+    areg::Application::unload_model(nullptr);
+    areg::Application::disconnect_router();
 }
 
 void AIAgent::onConnectClicked(bool checked)
 {
-    if ((Application::isRouterConnected() == false) && (Application::isRouterConnectionPending() == false))
+    if ((areg::Application::router_state() != areg::RouterState::Connected) && (areg::Application::router_state() != areg::RouterState::Connecting))
     {
         if (routerConnect())
         {

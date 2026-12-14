@@ -18,7 +18,6 @@
 #include "multiedge/aiagent/agentchathistory.hpp"
 
 #include "areg/base/DateTime.hpp"
-#include "areg/base/NEUtilities.hpp"
 #include <functional>
 #include <QBrush>
 #include <QFont>
@@ -178,9 +177,9 @@ QVariant AgentChatHistory::data(const QModelIndex& index, int role) const
 QString AgentChatHistory::displayName(const sChatEntry & entry, uint64_t next, int column) const
 {
     std::function fn {[this](uint64_t val, uint64_t next) -> QString{
-        DateTime tm(val);
-        String res = tm.formatTime();
-        QString result(QString::fromStdString(res.getData()));
+        areg::DateTime tm(val);
+        areg::String res = tm.format_time();
+        QString result(QString::fromStdString(res.as_string()));
         result += " | ";
         if (next > val)
         {
@@ -208,7 +207,7 @@ QString AgentChatHistory::displayName(const sChatEntry & entry, uint64_t next, i
 
 void AgentChatHistory::addRequest(const QString& question, uint32_t chatId, uint32_t seqId, uint32_t sessionId)
 {
-    addRequest(question, chatId, seqId, sessionId, DateTime::getNow());
+    addRequest(question, chatId, seqId, sessionId, areg::DateTime::timestamp());
 }
 
 void AgentChatHistory::addRequest(const QString& question, uint32_t chatId, uint32_t seqId, uint32_t sessionId, uint64_t when)
@@ -221,7 +220,7 @@ void AgentChatHistory::addRequest(const QString& question, uint32_t chatId, uint
 
 void AgentChatHistory::addResponse(const QString& reply, uint32_t chatId, uint32_t seqId, uint32_t sessionId)
 {
-    addResponse(reply, chatId, seqId, sessionId, DateTime::getNow());
+    addResponse(reply, chatId, seqId, sessionId, areg::DateTime::timestamp());
 }
 
 void AgentChatHistory::addResponse(const QString& reply, uint32_t chatId, uint32_t seqId, uint32_t sessionId, uint64_t when)
@@ -257,7 +256,7 @@ void AgentChatHistory::addResponse(const QString& reply, uint32_t chatId, uint32
 void AgentChatHistory::addFailure(const QString& text)
 {
     beginInsertRows(QModelIndex(), mHistory.size(), mHistory.size());
-    sChatEntry entry{eChatSource::SourceEdgeAi, text, DateTime::getNow(), eMessageStatus::StatusError, 0xFFFFFFFF, 0xFFFFFFFF};
+    sChatEntry entry{eChatSource::SourceEdgeAi, text, areg::DateTime::timestamp(), eMessageStatus::StatusError, 0xFFFFFFFF, 0xFFFFFFFF};
     mHistory.push_back(entry);
     endInsertRows();
 }

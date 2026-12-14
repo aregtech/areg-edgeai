@@ -42,7 +42,7 @@ int main(int argc, char *argv[])
         }
     }
 
-    Application::initApplication(true, true, false);
+    areg::Application::setup(true, true, false);
     // Load backends once per process.    
     ggml_backend_load_all();
 

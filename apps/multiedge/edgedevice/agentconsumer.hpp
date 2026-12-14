@@ -21,20 +21,20 @@
  * Includes
  ************************************************************************/
 
-#include "areg/base/GEGlobal.h"
+#include "areg/base/areg_global.h"
 #include "areg/component/Component.hpp"
-#include "multiedge/resources/MultiEdgeClientBase.hpp"
+#include "multiedge/resources/MultiEdgeConsumerBase.hpp"
 #include <QObject>
 
-#include "areg/component/NERegistry.hpp"
+#include "areg/component/Model.hpp"
 #include <QString>
 #include <string_view>
 
 class EdgeDevice;
 
 class AgentConsumer : public QObject
-                    , public Component
-                    , public MultiEdgeClientBase
+                    , public areg::Component
+                    , public MultiEdgeConsumerBase
 {
 
     Q_OBJECT
@@ -46,9 +46,9 @@ public:
 
     static bool processText(uint32_t id, const QString& text);
 
-    static bool processVideo(uint32_t id, const QString& cmdText, const SharedBuffer& video);
+    static bool processVideo(uint32_t id, const QString& cmdText, const areg::SharedBuffer& video);
 
-    static NERegistry::Model createModel(const QString& name, EdgeDevice * context);
+    static areg::Model createModel(const QString& name, EdgeDevice * context);
     
     static AgentConsumer* getService(void);
 
@@ -56,7 +56,7 @@ public:
 // Constructor / Destructor
 //////////////////////////////////////////////////////////////////////////
 public:
-    AgentConsumer(const NERegistry::ComponentEntry& entry, ComponentThread& owner);
+    AgentConsumer(const areg::ComponentEntry& entry, areg::ComponentThread& owner);
     virtual ~AgentConsumer(void);
 
 signals:
@@ -67,13 +67,13 @@ signals:
     
     void signalAgentQueueSize(uint32_t queueSize);
 
-    void signalAgentType(NEMultiEdge::eEdgeAgent EdgeAgent);
+    void signalAgentType(MultiEdge::eEdgeAgent EdgeAgent);
 
     void signalTextProcessed(uint32_t id, QString reply, uint64_t stamp);
 
-    void signalVideoProcessed(uint32_t id, SharedBuffer video);
+    void signalVideoProcessed(uint32_t id, areg::SharedBuffer video);
 
-    void signalAgentProcessingFailed(NEMultiEdge::eEdgeAgent agent, NEService::eResultType reason);
+    void signalAgentProcessingFailed(MultiEdge::eEdgeAgent agent, areg::ResultType reason);
 
 //////////////////////////////////////////////////////////////////////////
 // Overrides
@@ -90,7 +90,7 @@ protected:
      * \param   proxy   The Service Interface Proxy object, which is notifying service connection.
      * \return  Return true if this service connect notification was relevant to client object.
      **/
-    virtual bool serviceConnected( NEService::eServiceConnection status, ProxyBase & proxy ) override;
+    virtual bool service_connected(areg::ServiceConnectionState status, areg::ProxyBase& proxy) override;
     
     /**
      * \brief   Triggered, when ActiveModel attribute is updated. The function contains
@@ -101,7 +101,7 @@ protected:
      * \param   ActiveModel The value of ActiveModel attribute.
      * \param   state       The data validation flag.
      **/
-    virtual void onActiveModelUpdate( const String & ActiveModel, NEService::eDataStateType state ) override;
+    virtual void on_active_model_update(const areg::String& ActiveModel, areg::DataState state) override;
     
     /**
      * \brief   Triggered, when QueueSize attribute is updated. The function contains
@@ -112,7 +112,7 @@ protected:
      * \param   QueueSize   The value of QueueSize attribute.
      * \param   state       The data validation flag.
      **/
-    virtual void onQueueSizeUpdate( unsigned int QueueSize, NEService::eDataStateType state ) override;
+    virtual void on_queue_size_update(uint32_t QueueSize, areg::DataState state) override;
 
     /**
      * \brief   Triggered, when EdgeAgent attribute is updated. The function contains
@@ -123,7 +123,7 @@ protected:
      * \param   EdgeAgent   The value of EdgeAgent attribute.
      * \param   state       The data validation flag.
      **/
-    virtual void onEdgeAgentUpdate( NEMultiEdge::eEdgeAgent EdgeAgent, NEService::eDataStateType state ) override;
+    virtual void on_edge_agent_update(MultiEdge::eEdgeAgent EdgeAgent, areg::DataState state) override;
 
 /************************************************************************
  * Responses
@@ -138,7 +138,7 @@ protected:
      * \param   textReplied The text replied by the Edge AI.
      * \see     requestProcessText
      **/
-    virtual void responseProcessText( unsigned int sessionId, unsigned int agentId, const String & textReplied );
+    virtual void response_ProcessText(uint32_t sessionId, uint32_t agentId, const areg::String& textReplied);
 
     /**
      * \brief   Response callback.
@@ -150,22 +150,22 @@ protected:
      * \param   dataVideo   A response data to send back to the edge device.
      * \see     requestProcessVideo
      **/
-    virtual void responseProcessVideo(unsigned int sessionId, unsigned int agentId, const SharedBuffer& dataVideo);
+    virtual void response_ProcessVideo(uint32_t sessionId, uint32_t agentId, const areg::SharedBuffer& dataVideo);
 
     /**
      * \brief   Overwrite to handle error of ProcessText request call.
      * \param   FailureReason   The failure reason value of request call.
      **/
-    virtual void requestProcessTextFailed( NEService::eResultType FailureReason ) override;
+    virtual void request_ProcessText_failed(areg::ResultType FailureReason) override;
 
     /**
      * \brief   Overwrite to handle error of ProcessVideo request call.
      * \param   FailureReason   The failure reason value of request call.
      **/
-    virtual void requestProcessVideoFailed( NEService::eResultType FailureReason ) override;
+    virtual void request_ProcessVideo_failed(areg::ResultType FailureReason) override;
 
 private:
-    static String   mConsumerName;  //!< The service name of the Agent Consumer
+    static areg::String mConsumerName;  //!< The service name of the Agent Consumer
     uint32_t        mConsumerId;    //!< The unique ID of the consumer within the network.
     EdgeDevice*     mEdgeDevice;    //!< The pointer to the main dialog window.
 };

@@ -19,23 +19,23 @@
  * Includes
  ************************************************************************/
 #include "multiedge/aiagent/agentprovider.hpp"
-#include "multiedge/resources/nemultiedgesettings.hpp"
+#include "multiedge/resources/NEMultiEdgeSettings.hpp"
 #include "multiedge/aiagent/aiagent.hpp"
 #include "areg/base/DateTime.hpp"
 #include "areg/component/ComponentThread.hpp"
-#include "areg/logging/GELog.h"
+#include "areg/logging/areg_log.h"
 
 #include <QFileInfo>
 
-DEF_LOG_SCOPE(multiedge_aiagent_AgentProvider_startupServiceInterface);
-DEF_LOG_SCOPE(multiedge_aiagent_AgentProvider_shutdownServiceInterface);
-DEF_LOG_SCOPE(multiedge_aiagent_AgentProvider_requestProcessText);
-DEF_LOG_SCOPE(multiedge_aiagent_AgentProvider_requestProcessVideo);
-DEF_LOG_SCOPE(multiedge_aiagent_AgentProvider_processEvent);
+DEF_LOG_SCOPE(multiedge_aiagent_AgentProvider, startup_service_interface);
+DEF_LOG_SCOPE(multiedge_aiagent_AgentProvider, shutdown_service_interface);
+DEF_LOG_SCOPE(multiedge_aiagent_AgentProvider, request_ProcessText);
+DEF_LOG_SCOPE(multiedge_aiagent_AgentProvider, request_ProcessVideo);
+DEF_LOG_SCOPE(multiedge_aiagent_AgentProvider, process_event);
 
 AgentProvider* AgentProvider::getService(void)
 {
-    return static_cast<AgentProvider *>(Component::findComponentByName(NEMultiEdgeSettings::SERVICE_PROVIDER));
+    return static_cast<AgentProvider*>(areg::Component::find_by_name(NEMultiEdgeSettings::SERVICE_PROVIDER));
 }
 
 void AgentProvider::activateModel(const QString & modelPath)
@@ -52,18 +52,18 @@ void AgentProvider::setTemperature(float newTemp, float newMinP)
     AgentProvider* service = getService();
     if ((service != nullptr) && (service->mWorkerThread != nullptr))
     {
-        AgentProcessorEvent::sendEvent( AgentProcessorEventData(AgentProcessorEventData::eAction::ActionTemperature, newTemp, newMinP)
+        AgentProcessorEvent::send_event( AgentProcessorEventData(AgentProcessorEventData::eAction::ActionTemperature, newTemp, newMinP)
                                       , *(service->mWorkerThread)
-                                      , Event::eEventPriority::EventPriorityHigh);
+                                      , areg::EventPriority::HighPrio);
     }
 }
 
-AgentProvider::AgentProvider(const NERegistry::ComponentEntry& entry, ComponentThread& owner)
+AgentProvider::AgentProvider(const areg::ComponentEntry& entry, areg::ComponentThread& owner)
     : QObject       (nullptr)
-    , Component     (entry, owner)
-    , MultiEdgeStub (static_cast<Component &>(self()))
-    , IEAgentProcessorEventConsumer()
-    , mAIAgent      (std::any_cast<AIAgent*>(entry.getComponentData()))
+    , areg::Component(entry, owner)
+    , MultiEdgeProviderBase(static_cast<areg::Component&>(self()))
+    , AgentProcessorEventConsumer()
+    , mAIAgent      (std::any_cast<AIAgent*>(entry.data()))
     , mAgentState   (eAgentState::StateReady)
     , mListSessions ()
     , mWorkerThread (nullptr)
@@ -72,15 +72,15 @@ AgentProvider::AgentProvider(const NERegistry::ComponentEntry& entry, ComponentT
     ASSERT(mAIAgent != nullptr);
 }
 
-void AgentProvider::startupServiceInterface(Component& holder)
+void AgentProvider::startup_service_interface(areg::Component& holder)
 {
-    LOG_SCOPE(multiedge_aiagent_AgentProvider_startupServiceInterface);
+    LOG_SCOPE(multiedge_aiagent_AgentProvider, startup_service_interface);
     LOG_DBG("Starting Edge AI agent service, adding AgentProcessorEvent event listener");
 
-    MultiEdgeStub::startupServiceInterface(holder);
-    AgentProcessorEvent::addListener(static_cast<IEAgentProcessorEventConsumer&>(self()), holder.getMasterThread());
-    setEdgeAgent(NEMultiEdge::AgentLLM);
-    setQueueSize(0);
+    MultiEdgeProviderBase::startup_service_interface(holder);
+    AgentProcessorEvent::add_listener(static_cast<AgentProcessorEventConsumer&>(self()), holder.master_thread());
+    set_edge_agent(MultiEdge::eEdgeAgent::AgentLLM);
+    set_queue_size(0);
     
     connect(this, &AgentProvider::signalServiceStarted    , mAIAgent, &AIAgent::slotServiceStarted    , Qt::ConnectionType::QueuedConnection);
     connect(this, &AgentProvider::signalActiveModelChanged, mAIAgent, &AIAgent::slotActiveModelChanged, Qt::ConnectionType::QueuedConnection);
@@ -90,22 +90,22 @@ void AgentProvider::startupServiceInterface(Component& holder)
     connect(this, &AgentProvider::signalTextProcessed     , mAIAgent, &AIAgent::slotTextProcessed     , Qt::ConnectionType::QueuedConnection);
     
     emit signalServiceStarted(true);
-    emit signalEdgeAgent(NEMultiEdge::AgentLLM);
+    emit signalEdgeAgent(MultiEdge::eEdgeAgent::AgentLLM);
     emit signalQueueSize(0);
     
     ASSERT(mWorkerThread != nullptr);
     _activateModel(mAIAgent->getActiveModelPath());
 }
 
-void AgentProvider::shutdownServiceInterface(Component& holder)
+void AgentProvider::shutdown_service_interface(areg::Component& holder) noexcept
 {
-    LOG_SCOPE(multiedge_aiagent_AgentProvider_shutdownServiceInterface);
+    LOG_SCOPE(multiedge_aiagent_AgentProvider, shutdown_service_interface);
 
-    invalidateEdgeAgent();
-    invalidateQueueSize();
-    invalidateActiveModel();
+    invalidate_edge_agent();
+    invalidate_queue_size();
+    invalidate_active_model();
 
-    emit signalEdgeAgent(NEMultiEdge::AgentUnknown);
+    emit signalEdgeAgent(MultiEdge::eEdgeAgent::AgentUnknown);
     emit signalQueueSize(0);
     emit signalActiveModelChanged(QString("N/A"));
 
@@ -119,56 +119,56 @@ void AgentProvider::shutdownServiceInterface(Component& holder)
     disconnect(this, &AgentProvider::signalTextRequested     , mAIAgent, &AIAgent::slotTextRequested );
     disconnect(this, &AgentProvider::signalTextProcessed     , mAIAgent, &AIAgent::slotTextProcessed );
 
-    AgentProcessorEvent::removeListener(static_cast<IEAgentProcessorEventConsumer&>(self()), holder.getMasterThread());
-    MultiEdgeStub::shutdownServiceInterface(holder);
+    AgentProcessorEvent::remove_listener(static_cast<AgentProcessorEventConsumer&>(self()), holder.master_thread());
+    MultiEdgeProviderBase::shutdown_service_interface(holder);
 }
 
-void AgentProvider::requestProcessText(unsigned int sessionId, unsigned int agentId, const String& textProcess)
+void AgentProvider::request_ProcessText(uint32_t sessionId, uint32_t agentId, const areg::String& textProcess)
 {
-    LOG_SCOPE(multiedge_aiagent_AgentProvider_requestProcessText);
-    SessionID unblock = unblockCurrentRequest();
+    LOG_SCOPE(multiedge_aiagent_AgentProvider, request_ProcessText);
+    areg::SessionID unblock = unblock_current_request();
     mListSessions.push_back({ unblock, sessionId, agentId, textProcess });
-    setQueueSize(static_cast<uint32_t>(mListSessions.size()));
+    set_queue_size(static_cast<uint32_t>(mListSessions.size()));
 
     LOG_DBG("Requested to process text. Agent ID [ %u ], session ID [ %u ], agent state [ %s ]", agentId, sessionId, mAgentState == eAgentState::StateReady ? "Ready" : "Busy");
 
     emit signalQueueSize(static_cast<uint32_t>(mListSessions.size()));
-    emit signalTextRequested(unblock, sessionId, agentId, QString::fromStdString(textProcess.getString()), DateTime::getNow());
+    emit signalTextRequested(unblock, sessionId, agentId, QString::fromStdString(textProcess.as_string()), areg::DateTime::timestamp());
     if (mAgentState == eAgentState::StateReady)
     {
         mAgentState = eAgentState::StateBusy;
         ASSERT(mWorkerThread != nullptr);
-        AgentProcessorEvent::sendEvent(AgentProcessorEventData(AgentProcessorEventData::eAction::ActionProcessText, unblock, textProcess), *mWorkerThread);
+        AgentProcessorEvent::send_event(AgentProcessorEventData(AgentProcessorEventData::eAction::ActionProcessText, unblock, textProcess), *mWorkerThread);
     }
 }
 
-void AgentProvider::requestProcessVideo(unsigned int sessionId, bool agentId, const String& cmdText, const SharedBuffer& dataVideo)
+void AgentProvider::request_ProcessVideo(uint32_t sessionId, bool agentId, const areg::String& cmdText, const areg::SharedBuffer& dataVideo)
 {
-    LOG_SCOPE(multiedge_aiagent_AgentProvider_requestProcessVideo);
+    LOG_SCOPE(multiedge_aiagent_AgentProvider, request_ProcessVideo);
 }
 
-IEWorkerThreadConsumer* AgentProvider::workerThreadConsumer(const String& /*consumerName*/, const String& /*workerThreadName*/)
+areg::WorkerThreadConsumer* AgentProvider::worker_thread_consumer(const areg::String& /*consumerName*/, const areg::String& /*workerThreadName*/)
 {
     return &mAgentProcessor;
 }
 
-void AgentProvider::notifyWorkerThreadStarted(IEWorkerThreadConsumer& /*consumer*/, WorkerThread& workerThread)
+void AgentProvider::notify_thread_started(areg::WorkerThreadConsumer& /*consumer*/, areg::WorkerThread& workerThread)
 {
-    ASSERT(workerThread.isValid());
-    ASSERT(workerThread.isRunning());
+    ASSERT(workerThread.is_valid());
+    ASSERT(workerThread.is_running());
     mWorkerThread = &workerThread;
 }
 
-void AgentProvider::processEvent(const AgentProcessorEventData& data)
+void AgentProvider::process_event(const AgentProcessorEventData& data)
 {
-    LOG_SCOPE(multiedge_aiagent_AgentProvider_processEvent);
+    LOG_SCOPE(multiedge_aiagent_AgentProvider, process_event);
     switch (data.getAction())
     {
     case AgentProcessorEventData::eAction::ActionReplyText:
     {
         LOG_DBG("Processed text....");
-        const SharedBuffer& evData = data.getData();
-        String reply;
+        const areg::SharedBuffer& evData = data.getData();
+        areg::String reply;
         uint32_t sessionId{0xFFFFFFFFu};
         evData >> sessionId;
         evData >> reply;
@@ -178,15 +178,15 @@ void AgentProvider::processEvent(const AgentProcessorEventData& data)
             const sTextPrompt& prompt = mListSessions.front();
             ASSERT(sessionId == prompt.sessionId);
 
-            emit signalTextProcessed(sessionId, prompt.agentSession, prompt.agentId, QString::fromStdString(reply.getData()), DateTime::getNow());
-            if (prepareResponse(sessionId))
+            emit signalTextProcessed(sessionId, prompt.agentSession, prompt.agentId, QString::fromStdString(reply.as_string()), areg::DateTime::timestamp());
+            if (prepare_response(sessionId))
             {
                 LOG_DBG("Prepared response, sending response to the Agent [ %u ], session [ %u ], response text length [ %u ]"
                     , prompt.agentId
                     , prompt.agentSession
-                    , reply.getLength());
+                    , reply.length());
 
-                responseProcessText(prompt.agentSession, prompt.agentId, reply);
+                response_ProcessText(prompt.agentSession, prompt.agentId, reply);
             }
             else
             {
@@ -194,7 +194,7 @@ void AgentProvider::processEvent(const AgentProcessorEventData& data)
             }
 
             mListSessions.erase(mListSessions.begin());
-            setQueueSize(static_cast<uint32_t>(mListSessions.size()));
+            set_queue_size(static_cast<uint32_t>(mListSessions.size()));
             emit signalQueueSize(static_cast<uint32_t>(mListSessions.size()));
             if (!mListSessions.empty())
             {
@@ -205,8 +205,8 @@ void AgentProvider::processEvent(const AgentProcessorEventData& data)
                     , static_cast<uint32_t>(mListSessions.size()));
 
                 ASSERT(mWorkerThread != nullptr);
-                ASSERT(mWorkerThread->isRunning());
-                AgentProcessorEvent::sendEvent(AgentProcessorEventData(AgentProcessorEventData::eAction::ActionProcessText, nextPrompt.sessionId, nextPrompt.prompt), *mWorkerThread);
+                ASSERT(mWorkerThread->is_running());
+                AgentProcessorEvent::send_event(AgentProcessorEventData(AgentProcessorEventData::eAction::ActionProcessText, nextPrompt.sessionId, nextPrompt.prompt), *mWorkerThread);
             }
             else
             {
@@ -219,14 +219,14 @@ void AgentProvider::processEvent(const AgentProcessorEventData& data)
 
     case AgentProcessorEventData::eAction::ActionModelActivated:
     {
-        String path;
+        areg::String path;
         data.getData() >> path;
-        QString modelPath(QString::fromStdString(path.getData()));
+        QString modelPath(QString::fromStdString(path.as_string()));
         if (modelPath.isEmpty() == false)
         {
             QFileInfo fi(modelPath);
             QString fileName(fi.fileName());
-            setActiveModel(fileName.toStdString());
+            set_active_model(fileName.toStdString());
             emit signalActiveModelChanged(fileName);
         }
     }
@@ -247,9 +247,9 @@ inline void AgentProvider::_activateModel(const QString& modelPath)
     if (mWorkerThread == nullptr)
         return;
     
-    ASSERT(mWorkerThread->isReady());
+    ASSERT(mWorkerThread->is_ready());
     ASSERT(mAIAgent != nullptr);
-    String model(modelPath.toStdString());
+    areg::String model(modelPath.toStdString());
     float temperature = mAIAgent->getTemperature();
     float probability = mAIAgent->getProbability();
     uint32_t length = mAIAgent->getTextLength();
@@ -257,15 +257,15 @@ inline void AgentProvider::_activateModel(const QString& modelPath)
     uint32_t token  = mAIAgent->getTokens();
     uint32_t thread = mAIAgent->getThreads();
     
-    AgentProcessorEvent::sendEvent(AgentProcessorEventData(AgentProcessorEventData::eAction::ActionActivateModel, model)
+    AgentProcessorEvent::send_event(AgentProcessorEventData(AgentProcessorEventData::eAction::ActionActivateModel, model)
                                    , *mWorkerThread
-                                   , Event::eEventPriority::EventPriorityHigh);
+                                   , areg::EventPriority::HighPrio);
     
-    AgentProcessorEvent::sendEvent(AgentProcessorEventData(AgentProcessorEventData::eAction::ActionTemperature, temperature, probability)
+    AgentProcessorEvent::send_event(AgentProcessorEventData(AgentProcessorEventData::eAction::ActionTemperature, temperature, probability)
                                    , *mWorkerThread
-                                   , Event::eEventPriority::EventPriorityHigh);
+                                   , areg::EventPriority::HighPrio);
     
-    AgentProcessorEvent::sendEvent(AgentProcessorEventData(AgentProcessorEventData::eAction::ActionSetLimits, length, token, batch, thread)
+    AgentProcessorEvent::send_event(AgentProcessorEventData(AgentProcessorEventData::eAction::ActionSetLimits, length, token, batch, thread)
                                    , *mWorkerThread
-                                   , Event::eEventPriority::EventPriorityHigh);
+                                   , areg::EventPriority::HighPrio);
 }

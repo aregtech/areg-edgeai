@@ -21,9 +21,9 @@
   * Includes
   ************************************************************************/
 
-#include "areg/base/GEGlobal.h"
-#include "areg/component/IEWorkerThreadConsumer.hpp"
-#include "areg/component/TEEvent.hpp"
+#include "areg/base/areg_global.h"
+#include "areg/component/WorkerThreadConsumer.hpp"
+#include "areg/component/EventTemplate.hpp"
 #include "areg/base/SharedBuffer.hpp"
 #include "llama.h"
 
@@ -51,10 +51,10 @@ public:
 
 public:
     AgentProcessorEventData(void);
-    AgentProcessorEventData(AgentProcessorEventData::eAction action, const String& modelPath);
+    AgentProcessorEventData(AgentProcessorEventData::eAction action, const areg::String& modelPath);
     AgentProcessorEventData(AgentProcessorEventData::eAction action, float temperature, float probability);
-    AgentProcessorEventData(AgentProcessorEventData::eAction action, uint32_t sessionId, const String& prompt, const SharedBuffer& video);
-    AgentProcessorEventData(AgentProcessorEventData::eAction action, uint32_t sessionId, const String& prompt);
+    AgentProcessorEventData(AgentProcessorEventData::eAction action, uint32_t sessionId, const areg::String& prompt, const areg::SharedBuffer& video);
+    AgentProcessorEventData(AgentProcessorEventData::eAction action, uint32_t sessionId, const areg::String& prompt);
     AgentProcessorEventData(AgentProcessorEventData::eAction action, uint32_t maxText, uint32_t maxTokens, uint32_t maxBatch, uint32_t maxThreads);
     AgentProcessorEventData(const AgentProcessorEventData& data);
     AgentProcessorEventData(AgentProcessorEventData&& data) noexcept;
@@ -67,25 +67,25 @@ public:
 
     inline AgentProcessorEventData::eAction getAction(void) const;
     
-    inline SharedBuffer & getData(void);
+    inline areg::SharedBuffer& getData(void);
 
-    inline const SharedBuffer& getData(void) const;
+    inline const areg::SharedBuffer& getData(void) const;
 
     inline void reset(void);
 
 private:
     eAction         mAction;
-    SharedBuffer    mData;
+    areg::SharedBuffer mData;
 };
 
-DECLARE_EVENT(AgentProcessorEventData, AgentProcessorEvent, IEAgentProcessorEventConsumer);
+AREG_DECLARE_EVENT(AgentProcessorEventData, AgentProcessorEvent, AgentProcessorEventConsumer);
 
 //////////////////////////////////////////////////////////////////////////
 // AgentProcessor class declaration
 //////////////////////////////////////////////////////////////////////////
 
-class AgentProcessor    : public IEWorkerThreadConsumer
-                        , public IEAgentProcessorEventConsumer
+class AgentProcessor    : public areg::WorkerThreadConsumer
+                        , public AgentProcessorEventConsumer
 {
 public:
     static constexpr uint32_t MAX_CHARS         { 4096u };
@@ -137,7 +137,7 @@ protected:
      * \param   workThread      The Worker Thread object to notify startup
      * \param   masterThread    The component thread, which owns worker thread.
      **/
-    virtual void registerEventConsumers( WorkerThread & workThread, ComponentThread & masterThread ) override;
+    virtual void register_event_consumers(areg::WorkerThread& workThread, areg::ComponentThread& masterThread) override;
 
     /**
      * \brief   Triggered by Worker Thread when stops running.
@@ -145,16 +145,16 @@ protected:
      *          method to stop receiving events.
      * \param   workThread  The Worker Thread object to notify stop
      **/
-    virtual void unregisterEventConsumers( WorkerThread & workThread ) override;
+    virtual void unregister_event_consumers(areg::WorkerThread& workThread) override;
 
     /**
      * \brief  Override operation. Implement this function to receive events and make processing
      * \param  data    The data, which was passed as an event.
      **/
-    virtual void processEvent( const AgentProcessorEventData & data ) override;
+    virtual void process_event(const AgentProcessorEventData& data) override;
     
 private:
-    String processText(const String & prompt);
+    areg::String process_text(const areg::String& prompt);
     
     /**
      * \brief   Activates or loads the LLM model to be used by the agent.
@@ -170,7 +170,7 @@ private:
      *          operation (for example, the effective model path or error
      *          description).
      **/
-    String activateModel(const String& modelPath);
+    areg::String activate_model(const areg::String& modelPath);
     
     //!< Releases the currently active LLM model and associated context.
     void freeModel();
@@ -178,10 +178,10 @@ private:
     inline AgentProcessor& self();
     
 private:
-    ComponentThread*        mCompThread;
+    areg::ComponentThread*  mCompThread;
     uint32_t                mSessionId;
     uint32_t                mUserId;
-    String                  mModelPath;
+    areg::String            mModelPath;
     llama_model_params      mModelParams;
 
     uint32_t                mTextLimit;
@@ -203,12 +203,12 @@ inline AgentProcessorEventData::eAction AgentProcessorEventData::getAction(void)
     return mAction;
 }
 
-inline SharedBuffer& AgentProcessorEventData::getData(void)
+inline areg::SharedBuffer& AgentProcessorEventData::getData(void)
 {
     return mData;
 }
 
-inline const SharedBuffer& AgentProcessorEventData::getData(void) const
+inline const areg::SharedBuffer& AgentProcessorEventData::getData(void) const
 {
     return mData;
 }

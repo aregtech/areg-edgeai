@@ -20,38 +20,40 @@
  ************************************************************************/
 
 #include "multiedge/edgedevice/agentconsumer.hpp"
-#include "multiedge/resources/nemultiedgesettings.hpp"
+#include "multiedge/resources/NEMultiEdgeSettings.hpp"
 #include "areg/base/DateTime.hpp"
+#include "areg/base/MathDefs.hpp"
 #include "areg/component/ComponentLoader.hpp"
 #include "areg/component/ComponentThread.hpp"
 #include "areg/base/SharedBuffer.hpp"
-#include "areg/logging/GELog.h"
+#include "areg/component/ServiceDefs.hpp"
+#include "areg/logging/areg_log.h"
 
 #include "multiedge/edgedevice/edgedevice.hpp"
 #include <QApplication>
 
-DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer_processText);
-DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer_processVideo);
-DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer_serviceConnected);
-DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer_onActiveModelUpdate);
-DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer_onQueueSizeUpdate);
-DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer_onEdgeAgentUpdate);
-DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer_responseProcessText);
-DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer_responseProcessVideo);
-DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer_requestProcessTextFailed);
-DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer_requestProcessVideoFailed);
+DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer, processText);
+DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer, processVideo);
+DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer, service_connected);
+DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer, on_active_model_update);
+DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer, on_queue_size_update);
+DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer, on_edge_agent_update);
+DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer, response_ProcessText);
+DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer, response_ProcessVideo);
+DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer, request_ProcessText_failed);
+DEF_LOG_SCOPE(multiedge_edgedevice_AgentConsumer, request_ProcessVideo_failed);
 
-String AgentConsumer::mConsumerName;
+areg::String AgentConsumer::mConsumerName;
 
 bool AgentConsumer::processText(uint32_t id, const QString& text)
 {
-    LOG_SCOPE(multiedge_edgedevice_AgentConsumer_processText);
+    LOG_SCOPE(multiedge_edgedevice_AgentConsumer, processText);
     
     AgentConsumer* comp = AgentConsumer::getService();
-    if ((comp != nullptr) && comp->isConnected())
+    if ((comp != nullptr) && comp->is_connected())
     {
         LOG_DBG("Sending text to agent consumer, id: %u", id);
-        comp->requestProcessText(id, comp->mConsumerId, String(text.toStdString()));
+        comp->request_ProcessText(id, comp->mConsumerId, areg::String(text.toStdString()));
         return true;
     }
 
@@ -59,15 +61,15 @@ bool AgentConsumer::processText(uint32_t id, const QString& text)
     return false;
 }
 
-bool AgentConsumer::processVideo(uint32_t id, const QString& cmdText, const SharedBuffer& video)
+bool AgentConsumer::processVideo(uint32_t id, const QString& cmdText, const areg::SharedBuffer& video)
 {
-    LOG_SCOPE(multiedge_edgedevice_AgentConsumer_processVideo);
+    LOG_SCOPE(multiedge_edgedevice_AgentConsumer, processVideo);
     
     AgentConsumer* comp = AgentConsumer::getService();
-    if ((comp != nullptr) && comp->isConnected())
+    if ((comp != nullptr) && comp->is_connected())
     {
         LOG_DBG("Sending video to agent consumer, id: %u", id);
-        comp->requestProcessVideo(id, comp->mConsumerId, String(cmdText.toStdString()), video);
+        comp->request_ProcessVideo(id, comp->mConsumerId, areg::String(cmdText.toStdString()), video);
         return true;
     }
 
@@ -75,16 +77,16 @@ bool AgentConsumer::processVideo(uint32_t id, const QString& cmdText, const Shar
     return false;
 }
 
-NERegistry::Model AgentConsumer::createModel(const QString& name, EdgeDevice * context)
+areg::Model AgentConsumer::createModel(const QString& name, EdgeDevice * context)
 {
-    NERegistry::Model model(NEMultiEdgeSettings::MODEL_CONSUMER);
+    areg::Model model(NEMultiEdgeSettings::MODEL_CONSUMER);
     if (name.isEmpty() == false)
     {
         AgentConsumer::mConsumerName = name.toStdString();
-        NERegistry::ComponentThreadEntry & listThreads = model.addThread(NEMultiEdgeSettings::AGENT_THREAD);
-        NERegistry::ComponentEntry& component = listThreads.addComponent<AgentConsumer>(AgentConsumer::mConsumerName);
-        component.addDependencyService(NEMultiEdgeSettings::SERVICE_PROVIDER);
-        component.setComponentData(std::make_any<EdgeDevice *>(context));
+        areg::ComponentThreadEntry & listThreads = model.add_thread(NEMultiEdgeSettings::AGENT_THREAD);
+        areg::ComponentEntry& component = listThreads.add_component<AgentConsumer>(AgentConsumer::mConsumerName);
+        component.add_dependency_service(NEMultiEdgeSettings::SERVICE_PROVIDER);
+        component.set_data(std::make_any<EdgeDevice *>(context));
     }
 
     return model;
@@ -92,15 +94,15 @@ NERegistry::Model AgentConsumer::createModel(const QString& name, EdgeDevice * c
 
 AgentConsumer* AgentConsumer::getService(void)
 {
-    return static_cast<AgentConsumer*>(AgentConsumer::mConsumerName.isEmpty() ? nullptr : Component::findComponentByName(AgentConsumer::mConsumerName));    
+    return static_cast<AgentConsumer*>(AgentConsumer::mConsumerName.is_empty() ? nullptr : areg::Component::find_by_name(AgentConsumer::mConsumerName));
 }
 
-AgentConsumer::AgentConsumer(const NERegistry::ComponentEntry& entry, ComponentThread& owner)
-    : Component          (entry, owner)
-    , MultiEdgeClientBase(entry.mDependencyServices[0].mRoleName, owner)
+AgentConsumer::AgentConsumer(const areg::ComponentEntry& entry, areg::ComponentThread& owner)
+    : areg::Component    (entry, owner)
+    , MultiEdgeConsumerBase(entry.mDependencyServices[0].mRoleName, owner)
     , QObject            ( )
-    , mConsumerId        (static_cast<uint32_t>(NEMath::CHECKSUM_IGNORE))
-    , mEdgeDevice        (std::any_cast<EdgeDevice *>(entry.getComponentData()))
+    , mConsumerId        (areg::CHECKSUM_IGNORE)
+    , mEdgeDevice        (std::any_cast<EdgeDevice *>(entry.data()))
 {
     ASSERT(mEdgeDevice != nullptr);
     QObject::connect(this, &AgentConsumer::signalServiceConnected, mEdgeDevice, &EdgeDevice::slotServiceAvailable, Qt::ConnectionType::QueuedConnection);
@@ -112,21 +114,21 @@ AgentConsumer::~AgentConsumer(void)
     QObject::disconnect(this, &AgentConsumer::signalServiceConnected, mEdgeDevice, &EdgeDevice::slotServiceAvailable);
 }
 
-bool AgentConsumer::serviceConnected(NEService::eServiceConnection status, ProxyBase& proxy)
+bool AgentConsumer::service_connected(areg::ServiceConnectionState status, areg::ProxyBase& proxy)
 {
-    LOG_SCOPE(multiedge_edgedevice_AgentConsumer_serviceConnected);
+    LOG_SCOPE(multiedge_edgedevice_AgentConsumer, service_connected);
 
-    bool result = MultiEdgeClientBase::serviceConnected(status, proxy);
+    bool result = MultiEdgeConsumerBase::service_connected(status, proxy);
     if (result)
     {
-        ASSERT(getProxy() == &proxy);
-        bool isConnected(status == NEService::eServiceConnection::ServiceConnected);
-        LOG_DBG("AgentConsumer service connection status: %s, proxy: %s", NEService::getString(status), proxy.getProxyAddress().getServiceName().getString());
+        ASSERT(service_proxy() == &proxy);
+        bool isConnected(status == areg::ServiceConnectionState::Connected);
+        LOG_DBG("AgentConsumer service connection status: %s", areg::as_string(status));
         
-        notifyOnActiveModelUpdate(isConnected);
-        notifyOnQueueSizeUpdate(isConnected);
-        notifyOnEdgeAgentUpdate(isConnected);
-        mConsumerId = isConnected ? NEMath::crc32Calculate(getRoleName().getString()) : static_cast<uint32_t>(NEMath::CHECKSUM_IGNORE);
+        notify_on_active_model_update(isConnected);
+        notify_on_queue_size_update(isConnected);
+        notify_on_edge_agent_update(isConnected);
+        mConsumerId = isConnected ? areg::crc32_calculate(role_name().as_string()) : areg::CHECKSUM_IGNORE;
         
         ASSERT(mEdgeDevice != nullptr);
         if (isConnected)
@@ -153,50 +155,50 @@ bool AgentConsumer::serviceConnected(NEService::eServiceConnection status, Proxy
     return result;
 }
 
-void AgentConsumer::onActiveModelUpdate( const String & ActiveModel, NEService::eDataStateType state )
+void AgentConsumer::on_active_model_update(const areg::String& ActiveModel, areg::DataState state)
 {
-    LOG_SCOPE(multiedge_edgedevice_AgentConsumer_onActiveModelUpdate);
-    LOG_DBG("Agent's model updated, new model: %s, state: %s", ActiveModel.getString(), NEService::getString(state));
+    LOG_SCOPE(multiedge_edgedevice_AgentConsumer, on_active_model_update);
+    LOG_DBG("Agent's model updated, new model: %s, state: %s", ActiveModel.as_string(), areg::as_string(state));
     
-    emit signalActiveModelChanged(state == NEService::eDataStateType::DataIsOK ? QString::fromStdString(ActiveModel.getData()) : QString());
+    emit signalActiveModelChanged(state == areg::DataState::DataIsOK ? QString::fromStdString(ActiveModel.as_string()) : QString());
 }
 
-void AgentConsumer::onQueueSizeUpdate(unsigned int QueueSize, NEService::eDataStateType state)
+void AgentConsumer::on_queue_size_update(uint32_t QueueSize, areg::DataState state)
 {
-    LOG_SCOPE(multiedge_edgedevice_AgentConsumer_onQueueSizeUpdate);
-    LOG_DBG("Agent queue size update, size: %u, state: %s", QueueSize, NEService::getString(state));
+    LOG_SCOPE(multiedge_edgedevice_AgentConsumer, on_queue_size_update);
+    LOG_DBG("Agent queue size update, size: %u, state: %s", QueueSize, areg::as_string(state));
 
-    emit signalAgentQueueSize(state == NEService::eDataStateType::DataIsOK ? QueueSize : 0u);
+    emit signalAgentQueueSize(state == areg::DataState::DataIsOK ? QueueSize : 0u);
 }
 
-void AgentConsumer::onEdgeAgentUpdate(NEMultiEdge::eEdgeAgent EdgeAgent, NEService::eDataStateType state)
+void AgentConsumer::on_edge_agent_update(MultiEdge::eEdgeAgent EdgeAgent, areg::DataState state)
 {
-    LOG_SCOPE(multiedge_edgedevice_AgentConsumer_onEdgeAgentUpdate);
-    LOG_DBG("Edge agent update, type: %s, state: %s", NEMultiEdge::getString(EdgeAgent), NEService::getString(state));
+    LOG_SCOPE(multiedge_edgedevice_AgentConsumer, on_edge_agent_update);
+    LOG_DBG("Edge agent update, type: %s, state: %s", MultiEdge::as_string(EdgeAgent), areg::as_string(state));
 
-    emit signalAgentType(state == NEService::eDataStateType::DataIsOK ? EdgeAgent : NEMultiEdge::eEdgeAgent::AgentUnknown);
+    emit signalAgentType(state == areg::DataState::DataIsOK ? EdgeAgent : MultiEdge::eEdgeAgent::AgentUnknown);
 }
 
-void AgentConsumer::responseProcessText(unsigned int sessionId, unsigned int agentId, const String& textReplied)
+void AgentConsumer::response_ProcessText(uint32_t sessionId, uint32_t agentId, const areg::String& textReplied)
 {
-    LOG_SCOPE(multiedge_edgedevice_AgentConsumer_responseProcessText);
+    LOG_SCOPE(multiedge_edgedevice_AgentConsumer, response_ProcessText);
     ASSERT(agentId == mConsumerId);
 
     if (agentId == mConsumerId)
     {
         LOG_DBG("Received text reply, sessionId: %u, agentId: %u", sessionId, agentId);
-        emit signalTextProcessed(sessionId, QString::fromStdString(textReplied.getData()), DateTime::getNow() );
+        emit signalTextProcessed(sessionId, QString::fromStdString(textReplied.as_string()), areg::DateTime::timestamp());
     }
     else
     {
         LOG_ERR("Received text reply, but agentId does not match, sessionId: %u, agentId: %u", sessionId, agentId);
-        emit signalAgentProcessingFailed(NEMultiEdge::eEdgeAgent::AgentLLM, NEService::eResultType::RequestInvalid);
+        emit signalAgentProcessingFailed(MultiEdge::eEdgeAgent::AgentLLM, areg::ResultType::RequestInvalid);
     }
 }
 
-void AgentConsumer::responseProcessVideo(unsigned int sessionId, unsigned int agentId, const SharedBuffer& dataVideo)
+void AgentConsumer::response_ProcessVideo(uint32_t sessionId, uint32_t agentId, const areg::SharedBuffer& dataVideo)
 {
-    LOG_SCOPE(multiedge_edgedevice_AgentConsumer_responseProcessVideo);
+    LOG_SCOPE(multiedge_edgedevice_AgentConsumer, response_ProcessVideo);
     ASSERT(agentId == mConsumerId);
 
     if (agentId == mConsumerId)
@@ -207,20 +209,20 @@ void AgentConsumer::responseProcessVideo(unsigned int sessionId, unsigned int ag
     else
     {
         LOG_ERR("Received video reply, but agentId does not match, sessionId: %u, agentId: %u", sessionId, agentId);
-        emit signalAgentProcessingFailed(NEMultiEdge::eEdgeAgent::AgentVLM, NEService::eResultType::RequestInvalid);
+        emit signalAgentProcessingFailed(MultiEdge::eEdgeAgent::AgentVLM, areg::ResultType::RequestInvalid);
     }
 }
 
-void AgentConsumer::requestProcessTextFailed(NEService::eResultType FailureReason)
+void AgentConsumer::request_ProcessText_failed(areg::ResultType FailureReason)
 {
-    LOG_SCOPE(multiedge_edgedevice_AgentConsumer_requestProcessTextFailed);
-    LOG_ERR("Failed to process text, reason: %s", NEService::getString(FailureReason));
-    emit signalAgentProcessingFailed(NEMultiEdge::eEdgeAgent::AgentLLM, FailureReason);
+    LOG_SCOPE(multiedge_edgedevice_AgentConsumer, request_ProcessText_failed);
+    LOG_ERR("Failed to process text, reason: %s", areg::as_string(FailureReason));
+    emit signalAgentProcessingFailed(MultiEdge::eEdgeAgent::AgentLLM, FailureReason);
 }
 
-void AgentConsumer::requestProcessVideoFailed(NEService::eResultType FailureReason)
+void AgentConsumer::request_ProcessVideo_failed(areg::ResultType FailureReason)
 {
-    LOG_SCOPE(multiedge_edgedevice_AgentConsumer_requestProcessVideoFailed);
-    LOG_ERR("Failed to process video, reason: %s", NEService::getString(FailureReason));
-    emit signalAgentProcessingFailed(NEMultiEdge::eEdgeAgent::AgentVLM, FailureReason);
+    LOG_SCOPE(multiedge_edgedevice_AgentConsumer, request_ProcessVideo_failed);
+    LOG_ERR("Failed to process video, reason: %s", areg::as_string(FailureReason));
+    emit signalAgentProcessingFailed(MultiEdge::eEdgeAgent::AgentVLM, FailureReason);
 }
